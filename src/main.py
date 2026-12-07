@@ -43,6 +43,24 @@ def clinic_information_answer(question):
         )
 
 
+def submit_chat_message(message, display_message=None):
+    st.session_state.messages.append({
+        "role": "user",
+        "content": display_message or message,
+    })
+    response = validate_user_message(message)
+    if response is None:
+        response = medical_advice_response(message)
+    if response is None:
+        response = appointment_skill.handle(
+            message,
+            st.session_state.conversation,
+        )
+    if response is None:
+        response = clinic_information_answer(message)
+    st.session_state.messages.append({"role": "assistant", "content": response})
+
+
 appointment_skill = MedicalAppointmentSkill()
 GENERAL_CLINIC_INFO_QUERY = (
     "Please summarize the clinic's services, listed specialties, opening "
@@ -59,6 +77,8 @@ elif not st.session_state.messages:
     )
 if "conversation" not in st.session_state:
     st.session_state.conversation = new_conversation_state()
+if "options" not in st.session_state.conversation:
+    st.session_state.conversation["options"] = []
 
 st.title("🏥 Clinic Appointment Assistant")
 st.caption(
@@ -89,15 +109,10 @@ if st.session_state.conversation["booking_status"] == "idle":
         )
 
     if start_booking:
-        st.session_state.messages.append({
-            "role": "user",
-            "content": "1. Book an appointment",
-        })
-        response = appointment_skill.handle(
+        submit_chat_message(
             "Book an appointment",
-            st.session_state.conversation,
+            display_message="1. Book an appointment",
         )
-        st.session_state.messages.append({"role": "assistant", "content": response})
         st.rerun()
 
     if show_clinic_information:
@@ -109,20 +124,18 @@ if st.session_state.conversation["booking_status"] == "idle":
         st.session_state.messages.append({"role": "assistant", "content": response})
         st.rerun()
 
+booking_options = st.session_state.conversation.get("options", [])
+if booking_options:
+    option_columns = st.columns(min(3, len(booking_options)))
+    for index, option in enumerate(booking_options):
+        with option_columns[index % len(option_columns)]:
+            if st.button(option, key=f"booking-option-{index}-{option}"):
+                submit_chat_message(option)
+                st.rerun()
+
 user_input = st.chat_input(
     "Ask about clinic services or start an appointment request..."
 )
 if user_input:
-    st.session_state.messages.append({"role": "user", "content": user_input})
-    response = validate_user_message(user_input)
-    if response is None:
-        response = medical_advice_response(user_input)
-    if response is None:
-        response = appointment_skill.handle(
-            user_input,
-            st.session_state.conversation,
-        )
-    if response is None:
-        response = clinic_information_answer(user_input)
-    st.session_state.messages.append({"role": "assistant", "content": response})
+    submit_chat_message(user_input)
     st.rerun()

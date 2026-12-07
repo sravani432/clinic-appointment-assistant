@@ -314,4 +314,16 @@ class RAGService:
                 "I couldn't find relevant information in the clinic documents. "
                 "Please contact the clinic directly for help."
             )
-        return self._generate_response(question.strip(), passages)
+        try:
+            return self._generate_response(question.strip(), passages)
+        except RAGServiceError as exc:
+            excerpts = "\n\n".join(
+                f"[{passage['citation']}]\n{passage['text']}"
+                for passage in passages
+            )
+            return (
+                "The clinic's answer-generation service is unavailable: "
+                f"{exc}\n\n"
+                "Here are the retrieved source excerpts instead:\n\n"
+                f"{excerpts}"
+            )

@@ -16,8 +16,9 @@ are required or stored by the application.
 
 ## Source layout
 
-- `src/main.py`: Streamlit welcome choices, UI, and skill routing. The clinic
-  information choice runs a predefined general query through RAG.
+- `src/main.py`: Streamlit welcome choices, clickable booking options, UI, and
+  skill routing. The clinic information choice runs a predefined general query
+  through RAG.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: adapter for RAG answers.
@@ -72,8 +73,10 @@ does not pass user details to the LLM. Booking inserts are protected by a
 SQLite uniqueness constraint; if another request takes the slot before
 confirmation, the operation reports the collision rather than claiming success.
 RAG startup errors, missing documents, parse errors, and Ollama connection
-errors are surfaced to the user. If retrieval returns no documents, the
-assistant does not generate an answer.
+errors are surfaced to the user. If retrieved passages are available but Ollama
+cannot generate an answer, the assistant reports the error and displays the
+cited source excerpts. If retrieval returns no documents, the assistant does
+not generate an answer.
 
 ## Validation and contribution evidence
 

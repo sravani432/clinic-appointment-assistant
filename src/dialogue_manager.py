@@ -33,19 +33,23 @@ _TIME_PROMPT = (
 
 def new_conversation_state():
     """Return the minimal mutable state required for one conversation."""
-    return {"booking": {}, "booking_status": "idle"}
+    return {"booking": {}, "booking_status": "idle", "options": []}
 
 
 def _cancel(state):
     state["booking"] = {}
     state["booking_status"] = "idle"
+    state["options"] = []
     return "Your pending appointment request has been cancelled."
 
 
 def _collect_booking(state):
     booking = state["booking"]
+    state["options"] = []
     missing = [field for field in _REQUIRED_FIELDS if not booking.get(field)]
     if missing:
+        if missing[0] == "specialization":
+            state["options"] = list(SPECIALIZATIONS)
         return _QUESTIONS[missing[0]]
 
     try:
@@ -71,6 +75,7 @@ def _collect_booking(state):
         return "No slots are available on that date. Please choose another date."
 
     if "time" not in booking:
+        state["options"] = available
         return (
             f"Available slots for {doctor[1]} on {booking['date']}: "
             f"{', '.join(available)}. Please choose a time."
@@ -78,10 +83,12 @@ def _collect_booking(state):
 
     if booking["time"] not in TIME_SLOTS:
         booking.pop("time", None)
+        state["options"] = available
         return _TIME_PROMPT.format(slots=", ".join(available))
 
     if booking["time"] not in available:
         booking.pop("time", None)
+        state["options"] = available
         return (
             "That slot is unavailable. Available slots: "
             f"{', '.join(available)}. Which one would you prefer?"
@@ -128,6 +135,7 @@ def respond(message, state):
             )
             state["booking"] = {}
             state["booking_status"] = "idle"
+            state["options"] = []
             if booking_id:
                 return (
                     "Your appointment request is confirmed in the demo "

@@ -55,6 +55,10 @@ class DialogueManagerTests(unittest.TestCase):
             respond("My name is Kavya", self.state),
         )
         self.assertEqual(
+            ["Dermatology", "Cardiology", "General Medicine", "Pediatrics", "Orthopedics"],
+            self.state["options"],
+        )
+        self.assertEqual(
             "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
             respond("Cardiology", self.state),
         )
@@ -65,9 +69,14 @@ class DialogueManagerTests(unittest.TestCase):
             "Please choose a time.",
             respond("tomorrow", self.state),
         )
+        self.assertEqual(
+            ["10:00 AM", "11:00 AM", "02:00 PM", "03:30 PM"],
+            self.state["options"],
+        )
         response = respond("02:00 PM", self.state)
         self.assertIn("Patient: Kavya", response)
         self.assertIn("Specialization: Cardiology", response)
+        self.assertEqual([], self.state["options"])
 
     def test_available_slots_are_shown_for_the_selected_doctor_and_date(self):
         appointment_date = (date.today() + timedelta(days=1)).isoformat()
@@ -87,6 +96,8 @@ class DialogueManagerTests(unittest.TestCase):
         self.assertIn(f"Available slots for Dr. Rahul Verma on {appointment_date}", response)
         self.assertNotIn("10:00 AM", response)
         self.assertIn("11:00 AM", response)
+        self.assertNotIn("10:00 AM", self.state["options"])
+        self.assertIn("11:00 AM", self.state["options"])
 
     def test_booking_recognizes_cardio_as_cardiology(self):
         respond("Book an appointment", self.state)
@@ -105,6 +116,10 @@ class DialogueManagerTests(unittest.TestCase):
 
         self.assertIn("Available options: ", response)
         self.assertNotIn("specialization", self.state["booking"])
+        self.assertEqual(
+            ["Dermatology", "Cardiology", "General Medicine", "Pediatrics", "Orthopedics"],
+            self.state["options"],
+        )
 
     def test_confirmation_creates_a_booked_appointment(self):
         appointment_date = self._start_booking()
@@ -276,6 +291,22 @@ class RAGServiceTests(unittest.TestCase):
         answer = service.answer("What is not in the documents?")
         self.assertIn("couldn't find relevant information", answer)
         service._generate_response.assert_not_called()
+
+    def test_answer_shows_retrieved_excerpts_when_generation_is_unavailable(self):
+        service = RAGService.__new__(RAGService)
+        service.retrieve = Mock(return_value=[{
+            "text": "The example clinic is open from 8 AM to 5 PM.",
+            "citation": "medical_faq.json, FAQ 1",
+        }])
+        service._generate_response = Mock(
+            side_effect=RAGServiceError("Could not reach Ollama.")
+        )
+
+        answer = service.answer("What are the clinic hours?")
+
+        self.assertIn("answer-generation service is unavailable", answer)
+        self.assertIn("open from 8 AM to 5 PM", answer)
+        self.assertIn("[medical_faq.json, FAQ 1]", answer)
 
     def test_irrelevant_retrieval_is_filtered_before_llm_generation(self):
         service = RAGService.__new__(RAGService)

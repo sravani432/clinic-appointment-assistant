@@ -11,7 +11,8 @@ or provide medical advice.
 - Start from welcome buttons for appointment booking or clinic information.
 - Search listed providers by specialization.
 - Collect a patient's name, specialization, date, and time over multiple turns.
-- Show available times for the selected doctor and date before choosing a slot.
+- Choose specialties and date-specific available times using conversation
+  buttons.
 - Validate dates and appointment times, offer available alternatives, and
   accept corrections before confirmation.
 - Confirm, cancel, and simulate booking an appointment.
@@ -67,7 +68,10 @@ Answer generation uses the local Ollama HTTP API (default model
 `llama3.2:3b`). The prompt restricts answers to retrieved context and requires
 citations. No cloud LLM API key is required. This is a local, cost-controlled
 design, with the trade-off that Ollama must be installed and the model pulled
-before clinic-information questions work. The embedding model is downloaded
+for generated clinic-information answers. If Ollama is unavailable, the
+assistant reports that error and shows the retrieved, cited source excerpts
+instead. A hosted deployment must configure `OLLAMA_BASE_URL` to an Ollama
+service reachable from that deployment. The embedding model is downloaded
 by Chroma on first use, so first-time setup needs internet access. This
 prototype does not guarantee that generated answers are medically or
 operationally correct; clinic facts should be checked against the cited source.
