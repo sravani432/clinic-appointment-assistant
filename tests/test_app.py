@@ -231,7 +231,8 @@ class DialogueManagerTests(unittest.TestCase):
 
         response = skill.handle("Book an appointment", self.state)
 
-        self.assertEqual("May I know your name?", response)
+        self.assertIn("May I know your name?", response)
+        self.assertIn("language model is unavailable", response)
 
 
 class RAGServiceTests(unittest.TestCase):
@@ -456,27 +457,6 @@ class RAGServiceTests(unittest.TestCase):
 
         self.assertIn("couldn't find a matching clinic FAQ", answer)
         llm_service.generate.assert_not_called()
-
-    def test_medical_faq_returns_matched_answer_when_llm_is_unavailable(self):
-        from src.services.llmservice import LLMServiceError
-
-        rag_service = Mock()
-        rag_service.answer_faq.return_value = (
-            "The clinic is open from 8:00 AM to 5:00 PM."
-        )
-        llm_service = Mock()
-        llm_service.generate.side_effect = LLMServiceError(
-            "Could not reach Ollama."
-        )
-
-        answer = MedicalFAQSkill(rag_service, llm_service).handle(
-            "What are clinic working hours?"
-        )
-
-        self.assertEqual(
-            "The clinic is open from 8:00 AM to 5:00 PM.",
-            answer,
-        )
 
 
 class GuardrailTests(unittest.TestCase):

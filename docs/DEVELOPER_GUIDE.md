@@ -83,8 +83,6 @@ FAQ answer and user question to the LLM and returns an unavailable response
 when no FAQ is close enough. RAG startup errors, missing documents, parse
 errors, and Ollama connection errors are surfaced to the user. Appointment
 responses fall back to the validated workflow text if Ollama is unavailable.
-FAQ responses fall back to the matched stored FAQ answer with a notice if
-Ollama is unavailable.
 
 ## Validation and contribution evidence
 

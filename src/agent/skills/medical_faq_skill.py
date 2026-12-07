@@ -1,11 +1,6 @@
 """Skill for retrieved clinic FAQ responses."""
 
-import logging
-
-from src.services.llmservice import LLMService, LLMServiceError
-
-
-logger = logging.getLogger(__name__)
+from src.services.llmservice import LLMService
 
 
 class MedicalFAQSkill:
@@ -35,11 +30,4 @@ class MedicalFAQSkill:
             f"User question: {question}\n\n"
             f"Retrieved FAQ answer:\n{faq_answer}"
         )
-        try:
-            return self.llm_service.generate(self.SYSTEM_PROMPT, user_input)
-        except LLMServiceError as exc:
-            logger.warning(
-                "LLM service error while generating clinic FAQ response: %s",
-                exc,
-            )
-            return faq_answer
+        return self.llm_service.generate(self.SYSTEM_PROMPT, user_input)

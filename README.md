@@ -66,14 +66,13 @@ a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 
 The clinic-information skill passes the matched FAQ answer and user's question
 to a LangChain `ChatOllama` model using its clinic-information system prompt.
-Unmatched questions are returned without model generation. If the model is
-unavailable, the matching stored FAQ answer is returned with a notice. The
-appointment skill similarly passes the user's message and the deterministic
-workflow result to the model, while doctor selection, date/time validation,
-and booking remain under application control. Both skills use
-`OLLAMA_BASE_URL` and `OLLAMA_MODEL` (default model `llama3.2:3b`); the Ollama
-endpoint must be reachable from the app environment. Chroma's embedding model
-is downloaded on first use, so initial indexing needs internet access.
+Unmatched questions are returned without model generation. The appointment
+skill similarly passes the user's message and the deterministic workflow result
+to the model, while doctor selection, date/time validation, and booking remain
+under application control. Both skills use `OLLAMA_BASE_URL` and `OLLAMA_MODEL`
+(default model `llama3.2:3b`); the Ollama endpoint must be reachable from the
+app environment. Chroma's embedding model is downloaded on first use, so
+initial indexing needs internet access.
 
 The appointment workflow remains deterministic and does not use RAG/LLM output to
 choose doctors, validate slots, or create bookings. SQLite's unique constraint
