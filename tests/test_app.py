@@ -10,7 +10,7 @@ import fitz
 
 from src import database
 from src.database import create_appointment, get_doctors
-from src.dialogue_manager import new_conversation_state, respond
+from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
 from src.guardrails.guardrails import medical_advice_response, validate_user_message
 from src.services.ragservice import RAGService, RAGServiceError
 from src.services import ragservice
@@ -137,6 +137,9 @@ class DialogueManagerTests(unittest.TestCase):
 
     def test_empty_message_gets_recovery_prompt(self):
         self.assertIn("Please enter a message", respond(" ", self.state))
+
+    def test_unmatched_message_returns_welcome_message(self):
+        self.assertEqual(WELCOME_MESSAGE, respond("Hello", self.state))
 
 
 class RAGServiceTests(unittest.TestCase):

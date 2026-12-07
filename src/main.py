@@ -12,7 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
 from src.agent.skills.medical_faq_skill import MedicalFAQSkill
 from src.database import initialize_database
-from src.dialogue_manager import new_conversation_state
+from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state
 from src.guardrails.guardrails import (
     medical_advice_response,
     validate_user_message,
@@ -35,7 +35,13 @@ def get_rag_service():
 appointment_skill = MedicalAppointmentSkill()
 
 if "messages" not in st.session_state:
-    st.session_state.messages = []
+    st.session_state.messages = [
+        {"role": "assistant", "content": WELCOME_MESSAGE}
+    ]
+elif not st.session_state.messages:
+    st.session_state.messages.append(
+        {"role": "assistant", "content": WELCOME_MESSAGE}
+    )
 if "conversation" not in st.session_state:
     st.session_state.conversation = new_conversation_state()
 

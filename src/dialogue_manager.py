@@ -12,6 +12,10 @@ from src.nlp import detect_intent, extract_details
 
 
 _REQUIRED_FIELDS = ("patient_name", "specialization", "date", "time")
+WELCOME_MESSAGE = (
+    'Hi, welcome!! to "Clinic-appointment-assistant"! '
+    "I can help you book appointments."
+)
 _QUESTIONS = {
     "patient_name": "May I know your name?",
     "specialization": "Which doctor specialization do you need?",
@@ -152,8 +156,4 @@ def respond(message, state):
         booking.update(details)
         return _collect_booking(state)
 
-    return (
-        "Welcome to the Clinic Information and Appointment Assistant. I can "
-        "help you explore specialties, find clinic information, or start an "
-        "appointment request."
-    )
+    return WELCOME_MESSAGE
