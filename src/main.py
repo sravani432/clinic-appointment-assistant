@@ -18,6 +18,7 @@ from src.guardrails.guardrails import (
     medical_advice_response,
     validate_user_message,
 )
+from src.services.llmservice import LLMService, LLMServiceError
 from src.services.ragservice import RAGService, RAGServiceError
 
 st.set_page_config(
@@ -37,11 +38,16 @@ def get_rag_service(cache_version):
     return RAGService()
 
 
+@st.cache_resource
+def get_llm_service():
+    return LLMService()
+
+
 def clinic_information_answer(question):
     try:
         rag_service = get_rag_service(RAG_SERVICE_CACHE_VERSION)
-        return MedicalFAQSkill(rag_service).handle(question)
-    except RAGServiceError as exc:
+        return MedicalFAQSkill(rag_service, get_llm_service()).handle(question)
+    except (RAGServiceError, LLMServiceError) as exc:
         st.error(str(exc))
         return (
             "The clinic information service is unavailable right now. "
@@ -70,7 +76,7 @@ def submit_chat_message(message, display_message=None):
     st.session_state.messages.append({"role": "assistant", "content": response})
 
 
-appointment_skill = MedicalAppointmentSkill()
+appointment_skill = MedicalAppointmentSkill(get_llm_service())
 
 if "messages" not in st.session_state:
     st.session_state.messages = [

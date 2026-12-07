@@ -43,8 +43,8 @@ Streamlit UI (src/main.py)
 | Component | Responsibility | Design choice |
 |---|---|---|
 | `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
-| `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
-| `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Cosine-matches questions against FAQ JSON and returns the stored answer |
+| `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; LangChain LLM may only phrase its validated result |
+| `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Cosine-matches questions against FAQ JSON, then generates a grounded answer |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
 | `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
 | `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, retrieval, and LLM answer generation | Cohesive implementation of the requested RAG pipeline |
@@ -64,12 +64,15 @@ records using Chroma cosine distance and returns the best-matching stored
 answer, with a `0.75` maximum distance threshold. Unmatched questions receive
 a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 
-The clinic-information skill returns the curated FAQ answer directly and does
-not require Ollama. Chroma's embedding model is downloaded on first use, so
-initial indexing needs internet access. The service retains an Ollama-backed
-answer-generation method for other RAG callers; it uses the local HTTP API
-(default model `llama3.2:3b`) and requires an `OLLAMA_BASE_URL` reachable from
-the app environment.
+The clinic-information skill passes the matched FAQ answer and user's question
+to a LangChain `ChatOllama` model using its clinic-information system prompt.
+Unmatched questions are returned without model generation. The appointment
+skill similarly passes the user's message and the deterministic workflow result
+to the model, while doctor selection, date/time validation, and booking remain
+under application control. Both skills use `OLLAMA_BASE_URL` and `OLLAMA_MODEL`
+(default model `llama3.2:3b`); the Ollama endpoint must be reachable from the
+app environment. Chroma's embedding model is downloaded on first use, so
+initial indexing needs internet access.
 
 The appointment workflow remains deterministic and does not use RAG/LLM output to
 choose doctors, validate slots, or create bookings. SQLite's unique constraint
