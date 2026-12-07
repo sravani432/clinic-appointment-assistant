@@ -1,8 +1,13 @@
 """Skill for provider lookup and demonstration appointment scheduling."""
 
+import logging
+
 from src.dialogue_manager import respond
 from src.nlp import detect_intent
 from src.services.llmservice import LLMService, LLMServiceError
+
+
+logger = logging.getLogger(__name__)
 
 
 class MedicalAppointmentSkill:
@@ -44,9 +49,6 @@ class MedicalAppointmentSkill:
         )
         try:
             return self.llm_service.generate(self.SYSTEM_PROMPT, user_input)
-        except LLMServiceError:
-            return (
-                f"{workflow_response}\n\n"
-                "(The language model is unavailable; this is the validated "
-                "appointment workflow response.)"
-            )
+        except LLMServiceError as exc:
+            logger.warning("LLM service error while generating response: %s", exc)
+            return workflow_response
