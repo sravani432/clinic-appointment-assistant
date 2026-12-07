@@ -20,18 +20,15 @@ are required or stored by the application.
   picker, UI, and skill routing. Selecting clinic information hides the menu,
   prompts for a question, and routes follow-up questions to the FAQ search.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
-  the turn-based booking dialogue manager; includes its appointment system
-  prompt.
+  the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: cosine-matches clinic questions
-  against FAQ JSON, then generates a grounded answer with its own system prompt.
+  against FAQ JSON and returns the selected stored answer.
 - `src/dialogue_manager.py`: multi-turn booking state, date-specific available
   slot display, and validation.
 - `src/nlp.py`: deterministic intent and entity extraction.
 - `src/database.py`: SQLite doctor/appointment repository.
 - `src/services/ragservice.py`: PDF/FAQ ingestion, chunking, Chroma embeddings,
-  and FAQ retrieval.
-- `src/services/llmservice.py`: LangChain `ChatOllama` prompt construction and
-  shared model invocation.
+  retrieval, and local Ollama generation.
 - `src/guardrails/guardrails.py`: input length checks and medical-advice
   boundaries.
 - `src/knowledgebase/medical_faq.json`: curated FAQ reference content.
@@ -46,8 +43,7 @@ non-empty `question` and `answer` strings. Restart the app (or clear its
 Streamlit resource cache) to re-ingest documents. Chunk and source identifiers
 are deterministic, and the service removes stale chunks from the local
 collection when the corpus changes. PDF citations use filename/page; JSON
-FAQ records retain source metadata for retrieval but are not cited in the
-displayed answer.
+citations use filename/FAQ number.
 
 The included source material is for demonstrating the project workflow only.
 Use approved, up-to-date clinic information and an authorized booking
@@ -74,15 +70,14 @@ For Docker, mount a persistent volume at `/app/data/chroma` and set
 ## State and failure behavior
 
 The appointment skill owns one small state object per Streamlit session. It
-passes the user message and validated workflow response to the LLM; the
-deterministic workflow still controls provider selection, slot availability,
-and booking. Booking inserts are protected by a SQLite uniqueness constraint;
-if another request takes the slot before confirmation, the operation reports
-the collision rather than claiming success. The FAQ skill sends the matched
-FAQ answer and user question to the LLM and returns an unavailable response
-when no FAQ is close enough. RAG startup errors, missing documents, parse
-errors, and Ollama connection errors are surfaced to the user. Appointment
-responses fall back to the validated workflow text if Ollama is unavailable.
+does not pass user details to the LLM. Booking inserts are protected by a
+SQLite uniqueness constraint; if another request takes the slot before
+confirmation, the operation reports the collision rather than claiming success.
+RAG startup errors, missing documents, parse errors, and Ollama connection
+errors are surfaced to the user. If retrieved passages are available but Ollama
+cannot generate an answer, the assistant reports the error and displays the
+cited source excerpts. If retrieval returns no documents, the assistant does
+not generate an answer.
 
 ## Validation and contribution evidence
 

@@ -7,8 +7,6 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import fitz
-from langchain_core.messages import AIMessage
-from langchain_core.runnables import RunnableLambda
 
 from src import database
 from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
@@ -16,8 +14,8 @@ from src.agent.skills.medical_faq_skill import MedicalFAQSkill
 from src.database import create_appointment, get_doctors
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
 from src.guardrails.guardrails import medical_advice_response, validate_user_message
-from src.services import llmservice, ragservice
 from src.services.ragservice import RAGService, RAGServiceError
+from src.services import ragservice
 
 
 class DialogueManagerTests(unittest.TestCase):
@@ -202,37 +200,8 @@ class DialogueManagerTests(unittest.TestCase):
         self.assertEqual(WELCOME_MESSAGE, respond("Hello", self.state))
 
     def test_greeting_is_handled_without_calling_the_faq_service(self):
-        llm_service = Mock()
-        llm_service.generate.return_value = WELCOME_MESSAGE
-        skill = MedicalAppointmentSkill(llm_service)
+        skill = MedicalAppointmentSkill()
         self.assertEqual(WELCOME_MESSAGE, skill.handle("hi", self.state))
-        llm_service.generate.assert_called_once()
-        self.assertIn("hi", llm_service.generate.call_args.args[1])
-
-    def test_appointment_skill_uses_the_workflow_response_as_llm_context(self):
-        llm_service = Mock()
-        llm_service.generate.return_value = "May I know your name?"
-        skill = MedicalAppointmentSkill(llm_service)
-
-        response = skill.handle("Book an appointment", self.state)
-
-        self.assertEqual("May I know your name?", response)
-        system_prompt, user_input = llm_service.generate.call_args.args
-        self.assertIn("authoritative", system_prompt)
-        self.assertIn("Book an appointment", user_input)
-        self.assertIn("May I know your name?", user_input)
-
-    def test_appointment_skill_falls_back_to_validated_workflow_on_llm_error(self):
-        from src.services.llmservice import LLMServiceError
-
-        llm_service = Mock()
-        llm_service.generate.side_effect = LLMServiceError("model unavailable")
-        skill = MedicalAppointmentSkill(llm_service)
-
-        response = skill.handle("Book an appointment", self.state)
-
-        self.assertIn("May I know your name?", response)
-        self.assertIn("language model is unavailable", response)
 
 
 class RAGServiceTests(unittest.TestCase):
@@ -430,33 +399,11 @@ class RAGServiceTests(unittest.TestCase):
     def test_medical_faq_skill_uses_the_faq_search(self):
         rag_service = Mock()
         rag_service.answer_faq.return_value = "Matched FAQ answer."
-        llm_service = Mock()
-        llm_service.generate.return_value = "Generated FAQ response."
 
-        answer = MedicalFAQSkill(rag_service, llm_service).handle(
-            "How do I book?"
-        )
+        answer = MedicalFAQSkill(rag_service).handle("How do I book?")
 
-        self.assertEqual("Generated FAQ response.", answer)
+        self.assertEqual("Matched FAQ answer.", answer)
         rag_service.answer_faq.assert_called_once_with("How do I book?")
-        system_prompt, user_input = llm_service.generate.call_args.args
-        self.assertIn("only using", system_prompt)
-        self.assertIn("How do I book?", user_input)
-        self.assertIn("Matched FAQ answer.", user_input)
-
-    def test_medical_faq_does_not_call_llm_without_a_matching_faq(self):
-        rag_service = Mock()
-        rag_service.answer_faq.return_value = (
-            "I couldn't find a matching clinic FAQ. Try asking about clinic hours."
-        )
-        llm_service = Mock()
-
-        answer = MedicalFAQSkill(rag_service, llm_service).handle(
-            "How do I bake bread?"
-        )
-
-        self.assertIn("couldn't find a matching clinic FAQ", answer)
-        llm_service.generate.assert_not_called()
 
 
 class GuardrailTests(unittest.TestCase):
@@ -469,31 +416,6 @@ class GuardrailTests(unittest.TestCase):
         response = medical_advice_response("Can you diagnose these symptoms?")
         self.assertIn("not diagnosis or treatment", response)
         self.assertIsNone(medical_advice_response("What time does the clinic open?"))
-
-
-class LLMServiceTests(unittest.TestCase):
-    def test_langchain_receives_system_prompt_and_user_input(self):
-        observed_messages = []
-
-        def capture_prompt(prompt_value):
-            observed_messages.extend(prompt_value.to_messages())
-            return AIMessage(content="  Generated response.  ")
-
-        model = RunnableLambda(capture_prompt)
-        with unittest.mock.patch.object(
-            llmservice, "ChatOllama", return_value=model
-        ):
-            service = llmservice.LLMService()
-            answer = service.generate(
-                "You are a clinic assistant.",
-                "What are the clinic hours?",
-            )
-
-        self.assertEqual("Generated response.", answer)
-        self.assertEqual(
-            ["You are a clinic assistant.", "What are the clinic hours?"],
-            [message.content for message in observed_messages],
-        )
 
 
 if __name__ == "__main__":
