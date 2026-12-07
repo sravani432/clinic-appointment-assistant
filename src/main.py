@@ -29,7 +29,7 @@ initialize_database()
 
 
 # Bump this when the cached RAG service API changes.
-RAG_SERVICE_CACHE_VERSION = "faq-cosine-v1"
+RAG_SERVICE_CACHE_VERSION = "faq-cosine-no-citation-v2"
 
 
 @st.cache_resource
