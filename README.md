@@ -11,6 +11,7 @@ or provide medical advice.
 - Start from welcome buttons for appointment booking or clinic information.
 - Search listed providers by specialization.
 - Collect a patient's name, specialization, date, and time over multiple turns.
+- Choose the appointment date from a calendar picker.
 - Choose specialties and date-specific available times using conversation
   buttons.
 - Validate dates and appointment times, offer available alternatives, and

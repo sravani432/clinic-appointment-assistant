@@ -59,7 +59,7 @@ class DialogueManagerTests(unittest.TestCase):
             self.state["options"],
         )
         self.assertEqual(
-            "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
+            "Which date would you prefer?",
             respond("Cardiology", self.state),
         )
         tomorrow = (date.today() + timedelta(days=1)).isoformat()

@@ -16,9 +16,9 @@ are required or stored by the application.
 
 ## Source layout
 
-- `src/main.py`: Streamlit welcome choices, clickable booking options, UI, and
-  skill routing. The clinic information choice runs a predefined general query
-  through RAG.
+- `src/main.py`: Streamlit welcome choices, clickable booking options, date
+  picker, UI, and skill routing. The clinic information choice runs a
+  predefined general query through RAG.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: adapter for RAG answers.

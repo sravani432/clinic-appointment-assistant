@@ -1,6 +1,7 @@
 """Streamlit interface for the clinic appointment assistant."""
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -132,6 +133,24 @@ if booking_options:
             if st.button(option, key=f"booking-option-{index}-{option}"):
                 submit_chat_message(option)
                 st.rerun()
+
+booking = st.session_state.conversation["booking"]
+if (
+    st.session_state.conversation["booking_status"] == "collecting"
+    and booking.get("patient_name")
+    and booking.get("specialization")
+    and not booking.get("date")
+):
+    with st.form("appointment-date-form"):
+        selected_date = st.date_input(
+            "Choose an appointment date",
+            value=date.today() + timedelta(days=1),
+            min_value=date.today(),
+        )
+        submit_date = st.form_submit_button("Use this date")
+    if submit_date:
+        submit_chat_message(selected_date.isoformat())
+        st.rerun()
 
 user_input = st.chat_input(
     "Ask about clinic services or start an appointment request..."

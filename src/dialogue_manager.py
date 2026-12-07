@@ -23,7 +23,7 @@ WELCOME_MESSAGE = (
 _QUESTIONS = {
     "patient_name": "May I know your name?",
     "specialization": _SPECIALIZATION_QUESTION,
-    "date": "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
+    "date": "Which date would you prefer?",
 }
 _TIME_PROMPT = (
     "That time format or slot is invalid. Available slots: {slots}. "
