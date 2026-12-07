@@ -26,5 +26,25 @@
   {
     "question": "Does the assistant provide medical advice?",
     "answer": "This assistant provides clinic information and appointment-request demonstrations only. It cannot diagnose conditions, recommend treatments, or replace advice from a qualified healthcare professional."
+  },
+  {
+    "question": "How do I use the appointment calendar?",
+    "answer": "Choose Book an appointment, provide your name, and select a listed specialty. When asked for a date, choose one in the calendar and submit it. The app then shows time slots available for the selected provider on that date. This is a demonstration schedule, not a live clinic calendar."
+  },
+  {
+    "question": "How do I choose an appointment time?",
+    "answer": "After selecting a date, choose one of the displayed available-time buttons. Review the appointment summary and reply YES to save the request in the demonstration schedule, or NO to cancel it before confirmation."
+  },
+  {
+    "question": "What happens after I confirm an appointment request?",
+    "answer": "The app saves the request in its local demonstration schedule and displays a reference ID. It does not send the request to a real clinic or reserve a real appointment."
+  },
+  {
+    "question": "Is the clinic information provided in real time?",
+    "answer": "No. The clinic-information option retrieves answers from the example PDF and curated FAQ included with this demonstration app. It is not connected to a live clinic system, so verify current hours, contact details, and availability with the clinic."
+  },
+  {
+    "question": "What should I do if no appointment times are available?",
+    "answer": "Choose another date in the calendar to see whether the demonstration schedule has available times for that provider. Availability shown by this app is not a real clinic schedule."
   }
 ]
