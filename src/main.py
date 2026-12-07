@@ -28,14 +28,18 @@ st.set_page_config(
 initialize_database()
 
 
+# Bump this when the cached RAG service API changes.
+RAG_SERVICE_CACHE_VERSION = "source-retrieval-v1"
+
+
 @st.cache_resource
-def get_rag_service():
+def get_rag_service(cache_version):
     return RAGService()
 
 
 def clinic_information_answer(question, generate_answer=True):
     try:
-        rag_service = get_rag_service()
+        rag_service = get_rag_service(RAG_SERVICE_CACHE_VERSION)
         if generate_answer:
             return MedicalFAQSkill(rag_service).handle(question)
         return rag_service.answer_from_sources(question)
