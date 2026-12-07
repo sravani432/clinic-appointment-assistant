@@ -17,8 +17,8 @@ or provide medical advice.
 - Validate dates and appointment times, offer available alternatives, and
   accept corrections before confirmation.
 - Confirm, cancel, and simulate booking an appointment.
-- Ask a specific clinic-information question and retrieve answers using
-  citations from indexed PDF pages and FAQ entries.
+- Ask a clinic-information question and return the closest matching answer
+  from the curated FAQ JSON with its citation.
 - Keep each chat's dialogue state in Streamlit session memory; persist example
   doctors and appointments in SQLite and the local vector index in Chroma.
 
@@ -44,7 +44,7 @@ Streamlit UI (src/main.py)
 |---|---|---|
 | `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
 | `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
-| `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Keeps FAQ routing separate from appointment logic |
+| `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Cosine-matches questions against FAQ JSON and returns the stored answer |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
 | `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
 | `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, retrieval, and LLM answer generation | Cohesive implementation of the requested RAG pipeline |
@@ -59,25 +59,17 @@ Documents are split into 180-word chunks with 30 words of overlap by default.
 Chroma's `DefaultEmbeddingFunction` uses the local `all-MiniLM-L6-v2` ONNX
 embedding model; vectors and metadata are persisted under `data/chroma/`.
 Each PDF chunk retains its relative filename and page number; FAQ chunks cite
-their JSON filename and FAQ number.
-Retrieval initially rejects Chroma cosine distances above `0.75`, so unrelated
-questions do not reach the LLM. Treat this as a baseline for the included demo
-corpus and tune it against a labeled evaluation set before using another
-knowledge base.
+their JSON filename and FAQ number. Clinic-information chat searches only FAQ
+records using Chroma cosine distance and returns the best-matching stored
+answer, with a `0.75` maximum distance threshold. Unmatched questions receive
+a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 
-Answer generation uses the local Ollama HTTP API (default model
-`llama3.2:3b`). The prompt restricts answers to retrieved context and requires
-citations. No cloud LLM API key is required. This is a local, cost-controlled
-design, with the trade-off that Ollama must be installed and the model pulled
-for generated clinic-information answers. The welcome-menu clinic-information
-button prompts the user to enter a specific question, which is then answered
-from the retrieved references. If Ollama is unavailable, the assistant reports
-that error and shows relevant retrieved excerpts instead. A hosted deployment
-must configure `OLLAMA_BASE_URL` to an Ollama service reachable from that
-deployment. The embedding model is downloaded
-by Chroma on first use, so first-time setup needs internet access. This
-prototype does not guarantee that generated answers are medically or
-operationally correct; clinic facts should be checked against the cited source.
+The clinic-information skill returns the curated FAQ answer directly and does
+not require Ollama. Chroma's embedding model is downloaded on first use, so
+initial indexing needs internet access. The service retains an Ollama-backed
+answer-generation method for other RAG callers; it uses the local HTTP API
+(default model `llama3.2:3b`) and requires an `OLLAMA_BASE_URL` reachable from
+the app environment.
 
 The appointment workflow remains deterministic and does not use RAG/LLM output to
 choose doctors, validate slots, or create bookings. SQLite's unique constraint

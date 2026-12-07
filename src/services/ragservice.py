@@ -199,6 +199,8 @@ class RAGService:
                     "page": 0,
                     "chunk": 0,
                     "citation": citation,
+                    "question": question.strip(),
+                    "answer": answer.strip(),
                 },
             })
         return documents
@@ -245,6 +247,41 @@ class RAGService:
             for text, metadata, distance in zip(documents, metadatas, distances)
             if distance <= self.max_retrieval_distance
         ]
+
+    def answer_faq(self, question):
+        """Return the closest matching curated FAQ answer using cosine distance."""
+        if not isinstance(question, str) or not question.strip():
+            return "Please enter a question about the clinic."
+
+        matches = self.collection.query(
+            query_texts=[question.strip()],
+            n_results=1,
+            where={"source": self.faq_json_path.name},
+            include=["metadatas", "distances"],
+        )
+        metadatas = matches.get("metadatas") or [[]]
+        distances = matches.get("distances") or [[]]
+        if not metadatas[0] or not distances[0]:
+            return (
+                "I couldn't find a matching clinic FAQ. Try asking about "
+                "clinic hours, location, specialties, or appointments."
+            )
+
+        metadata = metadatas[0][0]
+        if distances[0][0] > self.max_retrieval_distance:
+            return (
+                "I couldn't find a matching clinic FAQ. Try asking about "
+                "clinic hours, location, specialties, or appointments."
+            )
+        if not isinstance(metadata, dict):
+            raise RAGServiceError("The matched clinic FAQ has invalid metadata.")
+        answer = metadata.get("answer")
+        citation = metadata.get("citation")
+        if not isinstance(answer, str) or not answer.strip():
+            raise RAGServiceError("The matched clinic FAQ has no answer.")
+        if not isinstance(citation, str) or not citation.strip():
+            raise RAGServiceError("The matched clinic FAQ has no citation.")
+        return f"{answer.strip()} [{citation}]"
 
     def _generate_response(self, question, passages):
         context = "\n\n".join(

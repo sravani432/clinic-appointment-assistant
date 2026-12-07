@@ -10,6 +10,7 @@ import fitz
 
 from src import database
 from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
+from src.agent.skills.medical_faq_skill import MedicalFAQSkill
 from src.database import create_appointment, get_doctors
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
 from src.guardrails.guardrails import medical_advice_response, validate_user_message
@@ -356,6 +357,56 @@ class RAGServiceTests(unittest.TestCase):
         self.assertTrue(documents)
         self.assertIn("Question:", documents[0]["text"])
         self.assertIn("medical_faq.json, FAQ 1", documents[0]["metadata"]["citation"])
+        self.assertIn("answer", documents[0]["metadata"])
+
+    def test_faq_cosine_search_returns_the_best_json_answer(self):
+        service = RAGService.__new__(RAGService)
+        service.collection = Mock()
+        service.faq_json_path = Path("medical_faq.json")
+        service.max_retrieval_distance = 0.75
+        service.collection.query.return_value = {
+            "metadatas": [[{
+                "answer": "The example clinic opens at 8 AM.",
+                "citation": "medical_faq.json, FAQ 1",
+            }]],
+            "distances": [[0.18]],
+        }
+
+        answer = service.answer_faq("When does the clinic open?")
+
+        self.assertEqual(
+            "The example clinic opens at 8 AM. [medical_faq.json, FAQ 1]",
+            answer,
+        )
+        query = service.collection.query.call_args.kwargs
+        self.assertEqual({"source": "medical_faq.json"}, query["where"])
+        self.assertEqual(1, query["n_results"])
+
+    def test_faq_cosine_search_rejects_a_distant_match(self):
+        service = RAGService.__new__(RAGService)
+        service.collection = Mock()
+        service.faq_json_path = Path("medical_faq.json")
+        service.max_retrieval_distance = 0.75
+        service.collection.query.return_value = {
+            "metadatas": [[{
+                "answer": "An unrelated answer.",
+                "citation": "medical_faq.json, FAQ 1",
+            }]],
+            "distances": [[0.91]],
+        }
+
+        answer = service.answer_faq("How do I bake bread?")
+
+        self.assertIn("couldn't find a matching clinic FAQ", answer)
+
+    def test_medical_faq_skill_uses_the_faq_search(self):
+        rag_service = Mock()
+        rag_service.answer_faq.return_value = "Matched FAQ answer."
+
+        answer = MedicalFAQSkill(rag_service).handle("How do I book?")
+
+        self.assertEqual("Matched FAQ answer.", answer)
+        rag_service.answer_faq.assert_called_once_with("How do I book?")
 
 
 class GuardrailTests(unittest.TestCase):

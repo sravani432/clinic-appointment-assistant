@@ -8,4 +8,4 @@ class MedicalFAQSkill:
         self.rag_service = rag_service
 
     def handle(self, question):
-        return self.rag_service.answer(question)
+        return self.rag_service.answer_faq(question)

@@ -29,7 +29,7 @@ initialize_database()
 
 
 # Bump this when the cached RAG service API changes.
-RAG_SERVICE_CACHE_VERSION = "source-retrieval-v1"
+RAG_SERVICE_CACHE_VERSION = "faq-cosine-v1"
 
 
 @st.cache_resource
@@ -58,10 +58,13 @@ def submit_chat_message(message, display_message=None):
     if response is None:
         response = medical_advice_response(message)
     if response is None:
-        response = appointment_skill.handle(
-            message,
-            st.session_state.conversation,
-        )
+        if st.session_state.chat_mode == "clinic_information":
+            response = clinic_information_answer(message)
+        else:
+            response = appointment_skill.handle(
+                message,
+                st.session_state.conversation,
+            )
     if response is None:
         response = clinic_information_answer(message)
     st.session_state.messages.append({"role": "assistant", "content": response})
@@ -81,6 +84,17 @@ if "conversation" not in st.session_state:
     st.session_state.conversation = new_conversation_state()
 if "options" not in st.session_state.conversation:
     st.session_state.conversation["options"] = []
+if "chat_mode" not in st.session_state:
+    if st.session_state.conversation["booking_status"] != "idle":
+        st.session_state.chat_mode = "booking"
+    elif any(
+        message["role"] == "user"
+        and message["content"] == "2. clinic information"
+        for message in st.session_state.messages
+    ):
+        st.session_state.chat_mode = "clinic_information"
+    else:
+        st.session_state.chat_mode = "menu"
 
 st.title("🏥 Clinic Appointment Assistant")
 st.caption(
@@ -97,7 +111,10 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-if st.session_state.conversation["booking_status"] == "idle":
+if (
+    st.session_state.chat_mode == "menu"
+    and st.session_state.conversation["booking_status"] == "idle"
+):
     booking_column, information_column = st.columns(2)
     with booking_column:
         start_booking = st.button(
@@ -111,6 +128,7 @@ if st.session_state.conversation["booking_status"] == "idle":
         )
 
     if start_booking:
+        st.session_state.chat_mode = "booking"
         submit_chat_message(
             "Book an appointment",
             display_message="1. Book an appointment",
@@ -118,6 +136,7 @@ if st.session_state.conversation["booking_status"] == "idle":
         st.rerun()
 
     if show_clinic_information:
+        st.session_state.chat_mode = "clinic_information"
         st.session_state.messages.append({
             "role": "user",
             "content": "2. clinic information",

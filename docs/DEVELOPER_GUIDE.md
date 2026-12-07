@@ -17,11 +17,12 @@ are required or stored by the application.
 ## Source layout
 
 - `src/main.py`: Streamlit welcome choices, clickable booking options, date
-  picker, UI, and skill routing. The clinic information choice prompts the user
-  to ask a specific question, which is then routed through RAG.
+  picker, UI, and skill routing. Selecting clinic information hides the menu,
+  prompts for a question, and routes follow-up questions to the FAQ search.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
-- `src/agent/skills/medical_faq_skill.py`: adapter for RAG answers.
+- `src/agent/skills/medical_faq_skill.py`: cosine-matches clinic questions
+  against FAQ JSON and returns the selected stored answer.
 - `src/dialogue_manager.py`: multi-turn booking state, date-specific available
   slot display, and validation.
 - `src/nlp.py`: deterministic intent and entity extraction.
