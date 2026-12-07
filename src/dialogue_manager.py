@@ -13,7 +13,7 @@ from src.nlp import detect_intent, extract_details
 
 _REQUIRED_FIELDS = ("patient_name", "specialization", "date", "time")
 WELCOME_MESSAGE = (
-    'Hi, welcome!! to "Clinic-appointment-assistant"! '
+    'Hi, welcome to "Clinic-appointment-assistant"! '
     "I can help you book appointments."
 )
 _QUESTIONS = {

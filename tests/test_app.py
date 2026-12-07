@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import fitz
 
 from src import database
+from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
 from src.database import create_appointment, get_doctors
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
 from src.guardrails.guardrails import medical_advice_response, validate_user_message
@@ -140,6 +141,10 @@ class DialogueManagerTests(unittest.TestCase):
 
     def test_unmatched_message_returns_welcome_message(self):
         self.assertEqual(WELCOME_MESSAGE, respond("Hello", self.state))
+
+    def test_greeting_is_handled_without_calling_the_faq_service(self):
+        skill = MedicalAppointmentSkill()
+        self.assertEqual(WELCOME_MESSAGE, skill.handle("hi", self.state))
 
 
 class RAGServiceTests(unittest.TestCase):

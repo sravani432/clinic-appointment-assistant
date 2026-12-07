@@ -31,6 +31,12 @@ def detect_intent(message):
            ["reschedule", "change appointment"]):
         return "reschedule"
 
+    if re.fullmatch(
+        r"(?:hi|hello|hey)(?:\s+there)?|good\s+(?:morning|afternoon|evening)",
+        text.strip().rstrip("!.,?"),
+    ):
+        return "greeting"
+
     return "unknown"
 
 

@@ -18,7 +18,7 @@ class MedicalAppointmentSkill:
 
         if (
             conversation_state["booking_status"] != "idle"
-            or intent in {"book", "cancel", "search"}
+            or intent in {"book", "cancel", "greeting", "search"}
         ):
             return respond(message, conversation_state)
         return None
