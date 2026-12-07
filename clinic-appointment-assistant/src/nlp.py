@@ -1,0 +1,83 @@
+"""Natural-language processing for clinic appointment requests."""
+
+import re
+from datetime import date, timedelta
+
+SPECIALIZATIONS = [
+    "Dermatology",
+    "Cardiology",
+    "General Medicine",
+    "Pediatrics",
+    "Orthopedics"
+]
+
+
+def detect_intent(message):
+    text = message.lower()
+
+    if any(word in text for word in
+           ["book", "appointment", "schedule"]):
+        return "book"
+
+    if any(word in text for word in
+           ["doctor", "specialist", "available doctors"]):
+        return "search"
+
+    if any(word in text for word in
+           ["cancel", "cancellation"]):
+        return "cancel"
+
+    if any(word in text for word in
+           ["reschedule", "change appointment"]):
+        return "reschedule"
+
+    return "unknown"
+
+
+def extract_details(message):
+    text = message.lower()
+    details = {}
+
+    # Extract specialization
+    for specialization in SPECIALIZATIONS:
+        if specialization.lower() in text:
+            details["specialization"] = specialization
+
+    # Extract date
+    if "tomorrow" in text:
+        details["date"] = str(date.today() + timedelta(days=1))
+
+    elif "today" in text:
+        details["date"] = str(date.today())
+
+    else:
+        date_match = re.search(r"\b\d{4}-\d{2}-\d{2}\b", text)
+        if date_match:
+            details["date"] = date_match.group()
+
+    # Extract time
+    time_match = re.search(
+        r"\b(0?[1-9]|1[0-2])(?::([0-5]\d))?\s*(am|pm)\b",
+        text
+    )
+
+    if time_match:
+        hour = int(time_match.group(1))
+        minute = int(time_match.group(2) or 0)
+        period = time_match.group(3).upper()
+
+        details["time"] = (
+            f"{hour:02d}:{minute:02d} {period}"
+        )
+
+    # Extract patient name
+    name_match = re.search(
+        r"(?:my name is|i am|i'm)\s+([a-z]+(?:\s+[a-z]+)?)",
+        message,
+        re.IGNORECASE,
+    )
+
+    if name_match:
+        details["patient_name"] = name_match.group(1).title()
+
+    return details

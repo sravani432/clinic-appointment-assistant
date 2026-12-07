@@ -1,0 +1,281 @@
+"""Functional tests for dialogue management and PDF RAG behavior."""
+
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest.mock import Mock
+
+import fitz
+
+from src import database
+from src.database import create_appointment, get_doctors
+from src.dialogue_manager import new_conversation_state, respond
+from src.guardrails.guardrails import medical_advice_response, validate_user_message
+from src.services.ragservice import RAGService, RAGServiceError
+from src.services import ragservice
+
+
+class DialogueManagerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original_db_path = database.DB_PATH
+        database.DB_PATH = Path(self.temp_dir.name) / "clinic-test.db"
+        database.initialize_database()
+        self.state = new_conversation_state()
+
+    def tearDown(self):
+        database.DB_PATH = self.original_db_path
+        self.temp_dir.cleanup()
+
+    def _start_booking(self, time="10:00 AM"):
+        appointment_date = date.today() + timedelta(days=1)
+        response = respond(
+            f"Book an appointment. My name is Asha, I need Cardiology "
+            f"on {appointment_date.isoformat()} at {time}.",
+            self.state,
+        )
+        self.assertIn("Reply YES to confirm", response)
+        return appointment_date.isoformat()
+
+    def test_search_doctors_by_specialization(self):
+        response = respond("Show me Cardiology doctors", self.state)
+        self.assertIn("Dr. Rahul Verma", response)
+        self.assertNotIn("Dr. Ananya Sharma", response)
+
+    def test_booking_collects_missing_details_across_turns(self):
+        self.assertEqual(
+            "May I know your name?",
+            respond("Book an appointment", self.state),
+        )
+        self.assertEqual(
+            "Which doctor specialization do you need?",
+            respond("My name is Kavya", self.state),
+        )
+        self.assertEqual(
+            "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
+            respond("Cardiology", self.state),
+        )
+        self.assertEqual(
+            "What time would you prefer? For example, 02:00 PM.",
+            respond("tomorrow", self.state),
+        )
+        response = respond("02:00 PM", self.state)
+        self.assertIn("Patient: Kavya", response)
+        self.assertIn("Specialization: Cardiology", response)
+
+    def test_confirmation_creates_a_booked_appointment(self):
+        appointment_date = self._start_booking()
+        response = respond("YES", self.state)
+        self.assertIn("confirmed in the demo schedule", response)
+        self.assertIn("CLN", response)
+        doctor_id = get_doctors("Cardiology")[0][0]
+        self.assertNotIn(
+            "10:00 AM",
+            database.get_available_slots(doctor_id, appointment_date),
+        )
+
+    def test_user_can_correct_time_before_confirming(self):
+        self._start_booking()
+        response = respond("Actually, 11:00 AM please", self.state)
+        self.assertIn("Time: 11:00 AM", response)
+        self.assertIn(
+            "confirmed in the demo schedule",
+            respond("confirm", self.state),
+        )
+
+    def test_unavailable_slot_offers_alternatives_and_keeps_context(self):
+        doctor_id = get_doctors("Cardiology")[0][0]
+        appointment_date = (date.today() + timedelta(days=1)).isoformat()
+        create_appointment("Synthetic Patient", doctor_id, appointment_date, "10:00 AM")
+
+        response = respond(
+            f"Book an appointment. My name is Asha, Cardiology, "
+            f"{appointment_date} at 10:00 AM",
+            self.state,
+        )
+        self.assertIn("That slot is unavailable", response)
+        self.assertIn("11:00 AM", response)
+        response = respond("11:00 AM", self.state)
+        self.assertIn("Patient: Asha", response)
+        self.assertIn("Time: 11:00 AM", response)
+
+    def test_invalid_calendar_date_is_rejected(self):
+        response = respond(
+            "Book appointment. My name is Asha, Cardiology, "
+            "2026-02-31 at 10:00 AM",
+            self.state,
+        )
+        self.assertIn("valid date", response)
+        self.assertNotIn("date", self.state["booking"])
+
+    def test_past_date_is_rejected(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        response = respond(
+            f"Book appointment. My name is Asha, Cardiology, "
+            f"{yesterday} at 10:00 AM",
+            self.state,
+        )
+        self.assertIn("date is in the past", response)
+        self.assertNotIn("date", self.state["booking"])
+
+    def test_invalid_time_is_rejected(self):
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        response = respond(
+            f"Book appointment. My name is Asha, Cardiology, "
+            f"{tomorrow} at 12:00 PM",
+            self.state,
+        )
+        self.assertIn("time format or slot is invalid", response)
+        self.assertNotIn("time", self.state["booking"])
+
+    def test_cancellation_clears_pending_booking(self):
+        respond("Book an appointment", self.state)
+        self.assertIn("cancelled", respond("cancel this", self.state))
+        self.assertEqual("idle", self.state["booking_status"])
+        self.assertEqual({}, self.state["booking"])
+
+    def test_empty_message_gets_recovery_prompt(self):
+        self.assertIn("Please enter a message", respond(" ", self.state))
+
+
+class RAGServiceTests(unittest.TestCase):
+    def test_chunking_has_configured_overlap(self):
+        words = [f"word{i}" for i in range(10)]
+        chunks = RAGService.chunk_text(
+            " ".join(words), max_words=4, overlap_words=2
+        )
+        self.assertEqual(
+            ["word0 word1 word2 word3", "word2 word3 word4 word5",
+             "word4 word5 word6 word7", "word6 word7 word8 word9"],
+            chunks,
+        )
+
+    def test_chunking_rejects_invalid_overlap(self):
+        with self.assertRaises(ValueError):
+            RAGService.chunk_text("some words", max_words=3, overlap_words=3)
+
+    def test_pdf_ingestion_preserves_filename_and_page(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            pdf_path = Path(temp_dir) / "clinic-guide.pdf"
+            document = fitz.open()
+            page = document.new_page()
+            page.insert_text((72, 72), "The example clinic opens at 8 AM.")
+            document.save(pdf_path)
+            document.close()
+
+            service = RAGService.__new__(RAGService)
+            service.pdf_dir = Path(temp_dir)
+            service.chunk_words = 180
+            service.overlap_words = 30
+            chunks = service.load_pdf_documents()
+
+        self.assertEqual("clinic-guide.pdf", chunks[0]["metadata"]["source"])
+        self.assertEqual(1, chunks[0]["metadata"]["page"])
+        self.assertIn("opens at 8 AM", chunks[0]["text"])
+
+    def test_retrieval_uses_chroma_results_and_returns_citations(self):
+        service = RAGService.__new__(RAGService)
+        service.collection = Mock()
+        service.collection.count.return_value = 1
+        service.collection.query.return_value = {
+            "documents": [["The clinic opens at 8 AM."]],
+            "metadatas": [[{"source": "clinic-guide.pdf", "page": 1}]],
+            "distances": [[0.12]],
+        }
+        service.ollama_url = "http://localhost:11434"
+        service.ollama_model = "llama3.2:3b"
+        service._generate_response = Mock(return_value="It opens at 8 AM [clinic-guide.pdf, page 1].")
+
+        answer = service.answer("When does the clinic open?")
+        self.assertIn("clinic-guide.pdf, page 1", answer)
+        service.collection.query.assert_called_once()
+        service._generate_response.assert_called_once()
+
+    def test_local_llm_request_receives_retrieved_context_and_returns_text(self):
+        service = RAGService.__new__(RAGService)
+        service.ollama_url = "http://localhost:11434"
+        service.ollama_model = "llama3.2:3b"
+        response = Mock()
+        response.json.return_value = {
+            "message": {"content": "The clinic opens at 8 AM [guide.pdf, page 1]."}
+        }
+
+        with unittest.mock.patch.object(ragservice.requests, "post", return_value=response) as post:
+            answer = service._generate_response(
+                "When does the clinic open?",
+                [{
+                    "text": "Open at 8 AM.",
+                    "source": "guide.pdf",
+                    "page": 1,
+                    "citation": "guide.pdf, page 1",
+                }],
+            )
+
+        self.assertIn("[guide.pdf, page 1]", answer)
+        request = post.call_args.kwargs
+        self.assertEqual("http://localhost:11434/api/chat", post.call_args.args[0])
+        self.assertIn("Open at 8 AM.", request["json"]["messages"][1]["content"])
+        self.assertEqual("llama3.2:3b", request["json"]["model"])
+
+    def test_no_retrieval_does_not_generate_unsupported_answer(self):
+        service = RAGService.__new__(RAGService)
+        service.collection = Mock()
+        service.collection.count.return_value = 0
+        service._generate_response = Mock()
+
+        answer = service.answer("What is not in the documents?")
+        self.assertIn("couldn't find relevant information", answer)
+        service._generate_response.assert_not_called()
+
+    def test_irrelevant_retrieval_is_filtered_before_llm_generation(self):
+        service = RAGService.__new__(RAGService)
+        service.collection = Mock()
+        service.collection.count.return_value = 1
+        service.collection.query.return_value = {
+            "documents": [["Unrelated clinic context."]],
+            "metadatas": [[{"source": "guide.pdf", "page": 1}]],
+            "distances": [[0.91]],
+        }
+        service._generate_response = Mock()
+
+        answer = service.answer("Explain photosynthesis.")
+        self.assertIn("couldn't find relevant information", answer)
+        service._generate_response.assert_not_called()
+
+    def test_missing_pdf_directory_is_reported(self):
+        service = RAGService.__new__(RAGService)
+        service.pdf_dir = Path("missing-clinic-pdf-directory")
+        with self.assertRaises(RAGServiceError):
+            service.load_pdf_documents()
+
+    def test_curated_json_faq_becomes_citation_ready_documents(self):
+        faq_path = (
+            Path(__file__).resolve().parents[1]
+            / "src"
+            / "knowledgebase"
+            / "medical_faq.json"
+        )
+        service = RAGService.__new__(RAGService)
+        service.faq_json_path = faq_path
+        documents = service.load_faq_documents()
+        self.assertTrue(documents)
+        self.assertIn("Question:", documents[0]["text"])
+        self.assertIn("medical_faq.json, FAQ 1", documents[0]["metadata"]["citation"])
+
+
+class GuardrailTests(unittest.TestCase):
+    def test_empty_and_overlong_user_input_are_rejected(self):
+        self.assertIsNotNone(validate_user_message(" "))
+        self.assertIsNotNone(validate_user_message("x" * 1001))
+        self.assertIsNone(validate_user_message("What are the clinic hours?"))
+
+    def test_medical_advice_request_is_declined(self):
+        response = medical_advice_response("Can you diagnose these symptoms?")
+        self.assertIn("not diagnosis or treatment", response)
+        self.assertIsNone(medical_advice_response("What time does the clinic open?"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+

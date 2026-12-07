@@ -1,0 +1,30 @@
+[
+  {
+    "question": "What are the clinic opening hours?",
+    "answer": "Example Community Clinic is open Monday to Friday from 8:00 AM to 5:00 PM, Saturday from 9:00 AM to 12:00 PM, and closed on Sunday. These hours are for the demonstration directory."
+  },
+  {
+    "question": "Where is the clinic and how can I call?",
+    "answer": "The demonstration directory lists the example address as 100 Sample Street, Example City, and the example phone number as 555-0100. Please verify clinic contact details before relying on them."
+  },
+  {
+    "question": "Which specialties and doctors are listed?",
+    "answer": "The provider directory lists Dermatology with Dr. Ananya Sharma, Cardiology with Dr. Rahul Verma, General Medicine with Dr. Priya Reddy, Pediatrics with Dr. Kiran Kumar, and Orthopedics with Dr. Meera Rao. This is the demonstration provider list."
+  },
+  {
+    "question": "How do I schedule a clinic appointment?",
+    "answer": "To make an appointment request, provide your name, a listed specialty, a future date, and an available time. The assistant displays a summary and records the request in its demonstration schedule only after you confirm. It does not contact a clinic."
+  },
+  {
+    "question": "Which appointment times can I request?",
+    "answer": "The demonstration schedule supports 10:00 AM, 11:00 AM, 02:00 PM, and 03:30 PM. Availability depends on existing requests for the selected provider and date."
+  },
+  {
+    "question": "Can I cancel a pending simulated appointment?",
+    "answer": "Yes. Reply NO or CANCEL before confirmation to discard the pending request. This assistant does not contact a clinic or change a real appointment."
+  },
+  {
+    "question": "Does the assistant provide medical advice?",
+    "answer": "This assistant provides clinic information and appointment-request demonstrations only. It cannot diagnose conditions, recommend treatments, or replace advice from a qualified healthcare professional."
+  }
+]
