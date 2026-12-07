@@ -50,20 +50,61 @@ class DialogueManagerTests(unittest.TestCase):
             respond("Book an appointment", self.state),
         )
         self.assertEqual(
-            "Which doctor specialization do you need?",
+            "Which doctor specialization do you need? Available options: "
+            "Dermatology, Cardiology, General Medicine, Pediatrics, Orthopedics.",
             respond("My name is Kavya", self.state),
         )
         self.assertEqual(
             "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
             respond("Cardiology", self.state),
         )
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
         self.assertEqual(
-            "What time would you prefer? For example, 02:00 PM.",
+            "Available slots for Dr. Rahul Verma on "
+            f"{tomorrow}: 10:00 AM, 11:00 AM, 02:00 PM, 03:30 PM. "
+            "Please choose a time.",
             respond("tomorrow", self.state),
         )
         response = respond("02:00 PM", self.state)
         self.assertIn("Patient: Kavya", response)
         self.assertIn("Specialization: Cardiology", response)
+
+    def test_available_slots_are_shown_for_the_selected_doctor_and_date(self):
+        appointment_date = (date.today() + timedelta(days=1)).isoformat()
+        doctor_id = get_doctors("Cardiology")[0][0]
+        create_appointment(
+            "Existing Patient",
+            doctor_id,
+            appointment_date,
+            "10:00 AM",
+        )
+        respond("Book an appointment", self.state)
+        respond("My name is Kavya", self.state)
+        respond("Cardiology", self.state)
+
+        response = respond(appointment_date, self.state)
+
+        self.assertIn(f"Available slots for Dr. Rahul Verma on {appointment_date}", response)
+        self.assertNotIn("10:00 AM", response)
+        self.assertIn("11:00 AM", response)
+
+    def test_booking_recognizes_cardio_as_cardiology(self):
+        respond("Book an appointment", self.state)
+        respond("My name is Sravani", self.state)
+
+        response = respond("I want a cardio doctor", self.state)
+
+        self.assertIn("Which date would you prefer?", response)
+        self.assertEqual("Cardiology", self.state["booking"]["specialization"])
+
+    def test_unlisted_specialization_repeats_prompt_with_available_options(self):
+        respond("Book an appointment", self.state)
+        respond("My name is Sravani", self.state)
+
+        response = respond("I need a heart surgeon", self.state)
+
+        self.assertIn("Available options: ", response)
+        self.assertNotIn("specialization", self.state["booking"])
 
     def test_confirmation_creates_a_booked_appointment(self):
         appointment_date = self._start_booking()

@@ -8,13 +8,15 @@ or provide medical advice.
 
 ## Features and scope
 
+- Start from welcome buttons for appointment booking or clinic information.
 - Search listed providers by specialization.
 - Collect a patient's name, specialization, date, and time over multiple turns.
+- Show available times for the selected doctor and date before choosing a slot.
 - Validate dates and appointment times, offer available alternatives, and
   accept corrections before confirmation.
 - Confirm, cancel, and simulate booking an appointment.
-- Answer clinic-information questions using citations from indexed PDF pages
-  and FAQ entries.
+- Retrieve a general clinic-information answer or answer questions using
+  citations from indexed PDF pages and FAQ entries.
 - Keep each chat's dialogue state in Streamlit session memory; persist example
   doctors and appointments in SQLite and the local vector index in Chroma.
 
@@ -38,7 +40,7 @@ Streamlit UI (src/main.py)
 
 | Component | Responsibility | Design choice |
 |---|---|---|
-| `src/main.py` | Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
+| `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
 | `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
 | `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Keeps FAQ routing separate from appointment logic |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
@@ -124,7 +126,7 @@ python -m unittest discover -s tests -v
 |---|---|---|
 | Doctor lookup | “Show me Cardiology doctors” | Returns only matching listed providers |
 | Clinic FAQ | “What time does the clinic open?” | Retrieved answer includes PDF filename/page citation |
-| Multi-turn booking | “Book an appointment” then answer prompts | Retains collected values and asks only for missing fields |
+| Multi-turn booking | Select “Book an appointment” then answer prompts | Retains collected values, shows date-specific availability, and confirms the selected slot |
 | User correction | “Actually, 11:00 AM” at confirmation | Rechecks availability and shows corrected summary |
 | Slot conflict | Request a booked slot | Does not book it; shows alternatives and retains other details |
 | Invalid date/time | Past/impossible date or unsupported time | Explains issue and asks for a replacement |

@@ -16,11 +16,13 @@ are required or stored by the application.
 
 ## Source layout
 
-- `src/main.py`: Streamlit UI and skill routing.
+- `src/main.py`: Streamlit welcome choices, UI, and skill routing. The clinic
+  information choice runs a predefined general query through RAG.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: adapter for RAG answers.
-- `src/dialogue_manager.py`: multi-turn booking state and validation.
+- `src/dialogue_manager.py`: multi-turn booking state, date-specific available
+  slot display, and validation.
 - `src/nlp.py`: deterministic intent and entity extraction.
 - `src/database.py`: SQLite doctor/appointment repository.
 - `src/services/ragservice.py`: PDF/FAQ ingestion, chunking, Chroma embeddings,

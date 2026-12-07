@@ -8,23 +8,26 @@ from src.database import (
     get_available_slots,
     get_doctors,
 )
-from src.nlp import detect_intent, extract_details
+from src.nlp import SPECIALIZATIONS, detect_intent, extract_details
 
 
-_REQUIRED_FIELDS = ("patient_name", "specialization", "date", "time")
+_REQUIRED_FIELDS = ("patient_name", "specialization", "date")
+_SPECIALIZATION_QUESTION = (
+    "Which doctor specialization do you need? Available options: "
+    f"{', '.join(SPECIALIZATIONS)}."
+)
 WELCOME_MESSAGE = (
     'Hi, welcome to "Clinic-appointment-assistant"! '
     "I can help you book appointments."
 )
 _QUESTIONS = {
     "patient_name": "May I know your name?",
-    "specialization": "Which doctor specialization do you need?",
+    "specialization": _SPECIALIZATION_QUESTION,
     "date": "Which date would you prefer? Use YYYY-MM-DD or say today/tomorrow.",
-    "time": "What time would you prefer? For example, 02:00 PM.",
 }
 _TIME_PROMPT = (
-    "That time format or slot is invalid. Please choose "
-    "10:00 AM, 11:00 AM, 02:00 PM or 03:30 PM."
+    "That time format or slot is invalid. Available slots: {slots}. "
+    "Please choose one of these times."
 )
 
 
@@ -58,26 +61,31 @@ def _collect_booking(state):
     doctors = get_doctors(booking["specialization"])
     if not doctors:
         booking.pop("specialization", None)
-        return (
-            "We don't have that specialization. Please select one "
-            "from our doctor list."
-        )
+        return "We don't have that specialization. " + _SPECIALIZATION_QUESTION
 
     doctor = doctors[0]
+    available = get_available_slots(doctor[0], booking["date"])
+    if not available:
+        booking.pop("date", None)
+        booking.pop("time", None)
+        return "No slots are available on that date. Please choose another date."
+
+    if "time" not in booking:
+        return (
+            f"Available slots for {doctor[1]} on {booking['date']}: "
+            f"{', '.join(available)}. Please choose a time."
+        )
+
     if booking["time"] not in TIME_SLOTS:
         booking.pop("time", None)
-        return _TIME_PROMPT
+        return _TIME_PROMPT.format(slots=", ".join(available))
 
-    available = get_available_slots(doctor[0], booking["date"])
     if booking["time"] not in available:
         booking.pop("time", None)
-        if available:
-            return (
-                "That slot is unavailable. Available slots: "
-                f"{', '.join(available)}. Which one would you prefer?"
-            )
-        booking.pop("date", None)
-        return "No slots are available on that date. Please choose another date."
+        return (
+            "That slot is unavailable. Available slots: "
+            f"{', '.join(available)}. Which one would you prefer?"
+        )
 
     booking["doctor_id"] = doctor[0]
     booking["doctor_name"] = doctor[1]

@@ -10,6 +10,10 @@ SPECIALIZATIONS = [
     "Pediatrics",
     "Orthopedics"
 ]
+_SPECIALIZATION_ALIASES = {
+    "cardio": "Cardiology",
+    "cardiologist": "Cardiology",
+}
 
 
 def detect_intent(message):
@@ -48,6 +52,12 @@ def extract_details(message):
     for specialization in SPECIALIZATIONS:
         if specialization.lower() in text:
             details["specialization"] = specialization
+
+    if "specialization" not in details:
+        for alias, specialization in _SPECIALIZATION_ALIASES.items():
+            if re.search(rf"\b{alias}\b", text):
+                details["specialization"] = specialization
+                break
 
     # Extract date
     if "tomorrow" in text:
