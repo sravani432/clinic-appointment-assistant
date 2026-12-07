@@ -17,7 +17,7 @@ or provide medical advice.
 - Validate dates and appointment times, offer available alternatives, and
   accept corrections before confirmation.
 - Confirm, cancel, and simulate booking an appointment.
-- Retrieve a general clinic-information answer or answer questions using
+- Ask a specific clinic-information question and retrieve answers using
   citations from indexed PDF pages and FAQ entries.
 - Keep each chat's dialogue state in Streamlit session memory; persist example
   doctors and appointments in SQLite and the local vector index in Chroma.
@@ -70,11 +70,11 @@ Answer generation uses the local Ollama HTTP API (default model
 citations. No cloud LLM API key is required. This is a local, cost-controlled
 design, with the trade-off that Ollama must be installed and the model pulled
 for generated clinic-information answers. The welcome-menu clinic-information
-button returns cited retrieved passages directly and does not require Ollama.
-For generated answers, if Ollama is unavailable the assistant reports that
-error and shows the retrieved excerpts instead. A hosted deployment must
-configure `OLLAMA_BASE_URL` to an Ollama service reachable from that deployment.
-The embedding model is downloaded
+button prompts the user to enter a specific question, which is then answered
+from the retrieved references. If Ollama is unavailable, the assistant reports
+that error and shows relevant retrieved excerpts instead. A hosted deployment
+must configure `OLLAMA_BASE_URL` to an Ollama service reachable from that
+deployment. The embedding model is downloaded
 by Chroma on first use, so first-time setup needs internet access. This
 prototype does not guarantee that generated answers are medically or
 operationally correct; clinic facts should be checked against the cited source.

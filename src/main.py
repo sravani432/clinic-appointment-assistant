@@ -37,12 +37,10 @@ def get_rag_service(cache_version):
     return RAGService()
 
 
-def clinic_information_answer(question, generate_answer=True):
+def clinic_information_answer(question):
     try:
         rag_service = get_rag_service(RAG_SERVICE_CACHE_VERSION)
-        if generate_answer:
-            return MedicalFAQSkill(rag_service).handle(question)
-        return rag_service.answer_from_sources(question)
+        return MedicalFAQSkill(rag_service).handle(question)
     except RAGServiceError as exc:
         st.error(str(exc))
         return (
@@ -70,10 +68,6 @@ def submit_chat_message(message, display_message=None):
 
 
 appointment_skill = MedicalAppointmentSkill()
-GENERAL_CLINIC_INFO_QUERY = (
-    "Please summarize the clinic's services, listed specialties, opening "
-    "hours, location, contact details, and appointment options."
-)
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
@@ -128,11 +122,13 @@ if st.session_state.conversation["booking_status"] == "idle":
             "role": "user",
             "content": "2. clinic information",
         })
-        response = clinic_information_answer(
-            GENERAL_CLINIC_INFO_QUERY,
-            generate_answer=False,
-        )
-        st.session_state.messages.append({"role": "assistant", "content": response})
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": (
+                "I am here to help you on clinic information. "
+                "What would you like to know?"
+            ),
+        })
         st.rerun()
 
 booking_options = st.session_state.conversation.get("options", [])

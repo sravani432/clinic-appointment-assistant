@@ -17,8 +17,8 @@ are required or stored by the application.
 ## Source layout
 
 - `src/main.py`: Streamlit welcome choices, clickable booking options, date
-  picker, UI, and skill routing. The clinic information choice retrieves cited
-  source passages directly through RAG without requiring Ollama.
+  picker, UI, and skill routing. The clinic information choice prompts the user
+  to ask a specific question, which is then routed through RAG.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: adapter for RAG answers.
