@@ -18,7 +18,7 @@ or provide medical advice.
   accept corrections before confirmation.
 - Confirm, cancel, and simulate booking an appointment.
 - Ask a clinic-information question and return the closest matching answer
-  from the curated FAQ JSON with its citation.
+  from the curated FAQ JSON.
 - Keep each chat's dialogue state in Streamlit session memory; persist example
   doctors and appointments in SQLite and the local vector index in Chroma.
 

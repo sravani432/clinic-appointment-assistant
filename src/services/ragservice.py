@@ -276,12 +276,9 @@ class RAGService:
         if not isinstance(metadata, dict):
             raise RAGServiceError("The matched clinic FAQ has invalid metadata.")
         answer = metadata.get("answer")
-        citation = metadata.get("citation")
         if not isinstance(answer, str) or not answer.strip():
             raise RAGServiceError("The matched clinic FAQ has no answer.")
-        if not isinstance(citation, str) or not citation.strip():
-            raise RAGServiceError("The matched clinic FAQ has no citation.")
-        return f"{answer.strip()} [{citation}]"
+        return answer.strip()
 
     def _generate_response(self, question, passages):
         context = "\n\n".join(

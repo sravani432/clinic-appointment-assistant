@@ -374,10 +374,7 @@ class RAGServiceTests(unittest.TestCase):
 
         answer = service.answer_faq("When does the clinic open?")
 
-        self.assertEqual(
-            "The example clinic opens at 8 AM. [medical_faq.json, FAQ 1]",
-            answer,
-        )
+        self.assertEqual("The example clinic opens at 8 AM.", answer)
         query = service.collection.query.call_args.kwargs
         self.assertEqual({"source": "medical_faq.json"}, query["where"])
         self.assertEqual(1, query["n_results"])
