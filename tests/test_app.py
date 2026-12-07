@@ -308,6 +308,20 @@ class RAGServiceTests(unittest.TestCase):
         self.assertIn("open from 8 AM to 5 PM", answer)
         self.assertIn("[medical_faq.json, FAQ 1]", answer)
 
+    def test_source_answer_does_not_require_ollama_generation(self):
+        service = RAGService.__new__(RAGService)
+        service.retrieve = Mock(return_value=[{
+            "text": "The example clinic is open from 8 AM to 5 PM.",
+            "citation": "medical_faq.json, FAQ 1",
+        }])
+        service._generate_response = Mock()
+
+        answer = service.answer_from_sources("What are the clinic hours?")
+
+        self.assertIn("open from 8 AM to 5 PM", answer)
+        self.assertIn("[medical_faq.json, FAQ 1]", answer)
+        service._generate_response.assert_not_called()
+
     def test_irrelevant_retrieval_is_filtered_before_llm_generation(self):
         service = RAGService.__new__(RAGService)
         service.collection = Mock()

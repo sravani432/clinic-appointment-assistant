@@ -69,10 +69,12 @@ Answer generation uses the local Ollama HTTP API (default model
 `llama3.2:3b`). The prompt restricts answers to retrieved context and requires
 citations. No cloud LLM API key is required. This is a local, cost-controlled
 design, with the trade-off that Ollama must be installed and the model pulled
-for generated clinic-information answers. If Ollama is unavailable, the
-assistant reports that error and shows the retrieved, cited source excerpts
-instead. A hosted deployment must configure `OLLAMA_BASE_URL` to an Ollama
-service reachable from that deployment. The embedding model is downloaded
+for generated clinic-information answers. The welcome-menu clinic-information
+button returns cited retrieved passages directly and does not require Ollama.
+For generated answers, if Ollama is unavailable the assistant reports that
+error and shows the retrieved excerpts instead. A hosted deployment must
+configure `OLLAMA_BASE_URL` to an Ollama service reachable from that deployment.
+The embedding model is downloaded
 by Chroma on first use, so first-time setup needs internet access. This
 prototype does not guarantee that generated answers are medically or
 operationally correct; clinic facts should be checked against the cited source.

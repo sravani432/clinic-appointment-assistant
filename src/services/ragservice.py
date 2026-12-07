@@ -303,6 +303,29 @@ class RAGService:
             raise RAGServiceError("Ollama returned an empty answer.")
         return answer
 
+    @staticmethod
+    def _format_source_excerpts(passages):
+        return "\n\n".join(
+            f"[{passage['citation']}]\n{passage['text']}"
+            for passage in passages
+        )
+
+    def answer_from_sources(self, question):
+        """Return cited retrieved text without requiring an Ollama service."""
+        if not isinstance(question, str) or not question.strip():
+            return "Please enter a question about the clinic."
+
+        passages = self.retrieve(question.strip())
+        if not passages:
+            return (
+                "I couldn't find relevant information in the clinic documents. "
+                "Please contact the clinic directly for help."
+            )
+        return (
+            "Here is information retrieved from the clinic references:\n\n"
+            f"{self._format_source_excerpts(passages)}"
+        )
+
     def answer(self, question):
         """Retrieve relevant PDF passages and generate a cited LLM response."""
         if not isinstance(question, str) or not question.strip():
@@ -317,13 +340,9 @@ class RAGService:
         try:
             return self._generate_response(question.strip(), passages)
         except RAGServiceError as exc:
-            excerpts = "\n\n".join(
-                f"[{passage['citation']}]\n{passage['text']}"
-                for passage in passages
-            )
             return (
                 "The clinic's answer-generation service is unavailable: "
                 f"{exc}\n\n"
                 "Here are the retrieved source excerpts instead:\n\n"
-                f"{excerpts}"
+                f"{self._format_source_excerpts(passages)}"
             )

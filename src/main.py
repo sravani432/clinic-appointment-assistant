@@ -33,9 +33,12 @@ def get_rag_service():
     return RAGService()
 
 
-def clinic_information_answer(question):
+def clinic_information_answer(question, generate_answer=True):
     try:
-        return MedicalFAQSkill(get_rag_service()).handle(question)
+        rag_service = get_rag_service()
+        if generate_answer:
+            return MedicalFAQSkill(rag_service).handle(question)
+        return rag_service.answer_from_sources(question)
     except RAGServiceError as exc:
         st.error(str(exc))
         return (
@@ -121,7 +124,10 @@ if st.session_state.conversation["booking_status"] == "idle":
             "role": "user",
             "content": "2. clinic information",
         })
-        response = clinic_information_answer(GENERAL_CLINIC_INFO_QUERY)
+        response = clinic_information_answer(
+            GENERAL_CLINIC_INFO_QUERY,
+            generate_answer=False,
+        )
         st.session_state.messages.append({"role": "assistant", "content": response})
         st.rerun()
 
