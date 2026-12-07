@@ -5,11 +5,11 @@
   },
   {
     "question": "Where is the clinic and how can I call?",
-    "answer": "The demonstration directory lists the example address as 100 Sample Street, Example City, and the example phone number as 555-0100. Please verify clinic contact details before relying on them."
+    "answer": " 100 Sample Street, Hyderabad City,  phone number as 555-0100. "
   },
   {
     "question": "Which specialties and doctors are listed?",
-    "answer": "The provider directory lists Dermatology with Dr. Ananya Sharma, Cardiology with Dr. Rahul Verma, General Medicine with Dr. Priya Reddy, Pediatrics with Dr. Kiran Kumar, and Orthopedics with Dr. Meera Rao. This is the demonstration provider list."
+    "answer": " Dermatology with Dr. Ananya Sharma, Cardiology with Dr. Rahul Verma, General Medicine with Dr. Priya Reddy, Pediatrics with Dr. Kiran Kumar, and Orthopedics with Dr. Meera Rao."
   },
   {
     "question": "How do I schedule a clinic appointment?",
