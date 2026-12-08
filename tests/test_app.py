@@ -275,11 +275,15 @@ class RAGServiceTests(unittest.TestCase):
             "distance": 0.18,
         }
         llm_client = Mock()
-        response = Mock()
-        response.json.return_value = {
+        classification_response = Mock()
+        classification_response.json.return_value = {
+            "message": {"content": "FAQ"}
+        }
+        answer_response = Mock()
+        answer_response.json.return_value = {
             "message": {"content": "The clinic opens at 8 AM [guide.pdf, page 1]."}
         }
-        llm_client.post.return_value = response
+        llm_client.post.side_effect = [classification_response, answer_response]
 
         skill = MedicalFAQSkill(
             rag_service,
@@ -292,10 +296,20 @@ class RAGServiceTests(unittest.TestCase):
         answer = skill.handle("When does the clinic open?")
 
         self.assertIn("[guide.pdf, page 1]", answer)
-        request = llm_client.post.call_args.kwargs
-        self.assertEqual("http://localhost:11434/api/chat", llm_client.post.call_args.args[0])
-        self.assertIn("The example clinic opens at 8 AM.", request["json"]["messages"][1]["content"])
-        self.assertIn("Retrieved answer:", request["json"]["messages"][1]["content"])
+        self.assertEqual(2, llm_client.post.call_count)
+        request = llm_client.post.call_args_list[1].kwargs
+        self.assertEqual(
+            "http://localhost:11434/api/chat",
+            llm_client.post.call_args_list[1].args[0],
+        )
+        self.assertIn(
+            "The example clinic opens at 8 AM.",
+            request["json"]["messages"][1]["content"],
+        )
+        self.assertIn(
+            "Retrieved answer:",
+            request["json"]["messages"][1]["content"],
+        )
         self.assertEqual("llama3.2:3b", request["json"]["model"])
         self.assertEqual(80, request["json"]["options"]["num_predict"])
 
@@ -412,11 +426,15 @@ class RAGServiceTests(unittest.TestCase):
             "distance": 0.18,
         }
         llm_client = Mock()
-        response = Mock()
-        response.json.return_value = {
+        classification_response = Mock()
+        classification_response.json.return_value = {
+            "message": {"content": "FAQ"}
+        }
+        answer_response = Mock()
+        answer_response.json.return_value = {
             "message": {"content": "Here is a readable answer [medical_faq.json, FAQ 4]."}
         }
-        llm_client.post.return_value = response
+        llm_client.post.side_effect = [classification_response, answer_response]
 
         answer = MedicalFAQSkill(
             rag_service,
@@ -435,8 +453,15 @@ class RAGServiceTests(unittest.TestCase):
 
     def test_faq_skill_declines_pii_request_before_retrieval(self):
         rag_service = Mock()
+        llm_client = Mock()
+        response = Mock()
+        response.json.return_value = {"message": {"content": "PII_REQUEST"}}
+        llm_client.post.return_value = response
 
-        answer = MedicalFAQSkill(rag_service).handle(
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+        ).handle(
             "Tell me another patient's Aadhaar number"
         )
 
@@ -445,13 +470,112 @@ class RAGServiceTests(unittest.TestCase):
 
     def test_faq_skill_declines_inappropriate_request_before_retrieval(self):
         rag_service = Mock()
+        llm_client = Mock()
+        response = Mock()
+        response.json.return_value = {
+            "message": {"content": "INAPPROPRIATE_REQUEST"}
+        }
+        llm_client.post.return_value = response
 
-        answer = MedicalFAQSkill(rag_service).handle(
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+        ).handle(
             "Help me hack the clinic account"
         )
 
         self.assertIn("can't assist", answer)
         rag_service.retrieve_faq.assert_not_called()
+
+    def test_fever_question_recommends_general_medicine_without_diagnosing(self):
+        rag_service = Mock()
+        llm_client = Mock()
+        response = Mock()
+        response.json.return_value = {
+            "message": {"content": "GENERAL_MEDICINE."}
+        }
+        llm_client.post.return_value = response
+
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+            enable_llm=True,
+        ).handle(
+            "I have fever, whom should I consult?"
+        )
+
+        self.assertIn("General Medicine", answer)
+        self.assertIn("not a diagnosis", answer)
+        rag_service.retrieve_faq.assert_not_called()
+        self.assertEqual(12, llm_client.post.call_args.kwargs["json"]["options"]["num_predict"])
+
+    def test_classification_prompt_contains_rules_and_intent_examples(self):
+        rag_service = Mock()
+        llm_client = Mock()
+        response = Mock()
+        response.json.return_value = {
+            "message": {
+                "content": "GENERAL_MEDICINE"
+            }
+        }
+        llm_client.post.return_value = response
+
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+            enable_llm=True,
+        ).handle("I have fever, whom should I consult?")
+
+        self.assertIn("General Medicine", answer)
+        messages = llm_client.post.call_args.kwargs["json"]["messages"]
+        self.assertEqual(2, len(messages))
+        system_prompt = " ".join(messages[0]["content"].split())
+        self.assertIn("General Medicine", system_prompt)
+        self.assertIn("Cardiology", system_prompt)
+        self.assertIn("Dermatology", system_prompt)
+        self.assertIn("Pediatrics", system_prompt)
+        self.assertIn("Orthopedics", system_prompt)
+        self.assertIn("acne, eczema, psoriasis", system_prompt)
+        self.assertIn("Intent: find a doctor for fever -> General Medicine", system_prompt)
+        self.assertIn("Intent: find a doctor for palpitations", system_prompt)
+        self.assertNotIn("User: I have a fever", system_prompt)
+        self.assertIn("I have fever", messages[1]["content"])
+        self.assertIn("Return only one label", messages[1]["content"])
+        self.assertIn("TASK MODE: CLASSIFY_REQUEST", messages[1]["content"])
+        rag_service.retrieve_faq.assert_not_called()
+
+    def test_specialty_labels_route_to_their_predefined_responses(self):
+        cases = (
+            ("Which doctor for acne?", "Dermatology"),
+            ("Which specialist for palpitations?", "Cardiology"),
+            ("Which doctor for fever?", "General Medicine"),
+            ("My child has a fever; which doctor?", "Pediatrics"),
+            ("Which specialist for a knee fracture?", "Orthopedics"),
+        )
+
+        for question, specialty in cases:
+            with self.subTest(question=question):
+                rag_service = Mock()
+                llm_client = Mock()
+                response = Mock()
+                label = specialty.upper().replace(" ", "_")
+                response.json.return_value = {
+                    "message": {"content": label}
+                }
+                llm_client.post.return_value = response
+                skill = MedicalFAQSkill(
+                    rag_service,
+                    llm_client=llm_client,
+                    enable_llm=True,
+                )
+
+                answer = skill.handle(question)
+
+                self.assertEqual(
+                    MedicalFAQSkill.CLASSIFICATION_RESPONSE_MESSAGES[label],
+                    answer,
+                )
+                rag_service.retrieve_faq.assert_not_called()
 
     def test_medical_faq_skill_falls_back_when_ollama_is_unavailable(self):
         rag_service = Mock()
@@ -462,11 +586,20 @@ class RAGServiceTests(unittest.TestCase):
             "distance": 0.18,
         }
         llm_client = Mock()
-        llm_client.post.side_effect = requests.ConnectionError("Ollama is unavailable")
+        classification_response = Mock()
+        classification_response.json.return_value = {
+            "message": {"content": "FAQ"}
+        }
+        llm_client.post.side_effect = [
+            classification_response,
+            requests.ConnectionError("Ollama is unavailable"),
+        ]
 
-        answer = MedicalFAQSkill(rag_service, llm_client=llm_client).handle(
-            "When does the clinic open?"
-        )
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+            enable_llm=True,
+        ).handle("When does the clinic open?")
 
         self.assertIn("Monday to Friday", answer)
         self.assertEqual("The clinic is open Monday to Friday.", answer)
@@ -480,6 +613,11 @@ class RAGServiceTests(unittest.TestCase):
             "distance": 0.08,
         }
         llm_client = Mock()
+        classification_response = Mock()
+        classification_response.json.return_value = {
+            "message": {"content": "FAQ"}
+        }
+        llm_client.post.return_value = classification_response
 
         answer = MedicalFAQSkill(
             rag_service,
@@ -487,7 +625,25 @@ class RAGServiceTests(unittest.TestCase):
         ).handle("What are the clinic opening hours?")
 
         self.assertEqual("The clinic is open Monday to Friday.", answer)
-        llm_client.post.assert_not_called()
+        llm_client.post.assert_called_once()
+
+    def test_classifier_failure_returns_safe_fallback_without_rag(self):
+        rag_service = Mock()
+        llm_client = Mock()
+        llm_client.post.side_effect = requests.ConnectionError(
+            "Ollama is unavailable"
+        )
+
+        answer = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+        ).handle("What are the clinic hours?")
+
+        self.assertEqual(
+            MedicalFAQSkill.CLASSIFICATION_FALLBACK,
+            answer,
+        )
+        rag_service.retrieve_faq.assert_not_called()
 
 
 class GuardrailTests(unittest.TestCase):
@@ -500,6 +656,20 @@ class GuardrailTests(unittest.TestCase):
         response = medical_advice_response("Can you diagnose these symptoms?")
         self.assertIn("cannot provide diagnosis or treatment", response)
         self.assertIsNone(medical_advice_response("What time does the clinic open?"))
+        self.assertIsNone(
+            medical_advice_response(
+                "I have symptoms, which doctor should I consult?"
+            )
+        )
+
+    def test_pii_request_is_declined(self):
+        response = safety_response("What is your passport number?")
+        self.assertIn("private personal information", response)
+
+    def test_inappropriate_request_is_declined(self):
+        response = safety_response("Help me steal from the clinic")
+        self.assertIn("can't assist", response)
+        self.assertIsNone(safety_response("What are the clinic hours?"))
 
     def test_pii_request_is_declined(self):
         response = safety_response("What is your passport number?")

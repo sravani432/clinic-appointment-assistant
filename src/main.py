@@ -79,11 +79,7 @@ def initialize_rag_service():
 
 
 def warm_ollama_model():
-    """Load a configured Ollama model asynchronously and keep it resident."""
-    enable_llm = os.getenv("ENABLE_FAQ_LLM", "false").strip().lower()
-    if enable_llm not in {"1", "true", "yes", "on"}:
-        return
-
+    """Load the classifier model asynchronously and keep it resident."""
     ollama_url = os.getenv(
         "OLLAMA_BASE_URL",
         "http://localhost:11434",
@@ -115,6 +111,18 @@ def warm_ollama_model():
         pass
 
 
+@st.cache_resource
+def start_ollama_warmup():
+    """Start the background model warm-up once per Streamlit process."""
+    thread = threading.Thread(
+        target=warm_ollama_model,
+        daemon=True,
+        name="warm-ollama-model",
+    )
+    thread.start()
+    return thread
+
+
 def clinic_information_answer(question):
     if st.session_state.get("rag_service_error"):
         st.error(st.session_state.rag_service_error)
@@ -135,11 +143,7 @@ def clinic_information_answer(question):
 
 with st.spinner("Loading clinic services..."):
     initialize_rag_service()
-    threading.Thread(
-        target=warm_ollama_model,
-        daemon=True,
-        name="warm-ollama-model",
-    ).start()
+    start_ollama_warmup()
 
 
 def submit_chat_message(message, display_message=None):
@@ -151,7 +155,8 @@ def submit_chat_message(message, display_message=None):
     if response is None:
         response = medical_advice_response(message)
     if response is None:
-        response = safety_response(message)
+        if st.session_state.chat_mode != "clinic_information":
+            response = safety_response(message)
     if response is None:
         if st.session_state.chat_mode == "clinic_information":
             response = clinic_information_answer(message)

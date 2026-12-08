@@ -1,9 +1,9 @@
 # Clinic Appointment Assistant
 
 A task-oriented assistant for clinic information and appointment requests. Its
-A RAG pipeline indexes text-based PDFs and a curated FAQ JSON file into Chroma.
-The FAQ skill matches the user question, then uses a local Ollama LLM to produce
-a readable grounded response. The included directory
+RAG pipeline indexes text-based PDFs and a curated FAQ JSON file into Chroma.
+The FAQ skill first uses a local Ollama model to classify clinic-information
+requests, then retrieves a matching FAQ for clinic questions. The included directory
 and schedule are for demonstration; the application does not contact a clinic
 or provide medical advice.
 
@@ -32,21 +32,23 @@ Streamlit UI (src/main.py)
        |                         | dialogue manager + intent extraction
        |                         +--> SQLite (demo appointment schedule)
        |
-       +--> medical_faq_skill --> services/ragservice.py
+       +--> medical_faq_skill --> local Ollama intent classification
+                                  |
+                                  +--> services/ragservice.py
                                   1. PDF pages + FAQ JSON
                                   2. text extraction and overlapping chunks
                                   3. Chroma embeddings (all-MiniLM-L6-v2 ONNX)
                                   4. persistent Chroma vectors + citations
                                   5. top-k retrieval
-                                  6. matched FAQ passed to the FAQ skill
-                                     for local Ollama response generation
+                                  6. matched FAQ returned to the FAQ skill
+                                     for a direct or optional Ollama answer
 ```
 
 | Component | Responsibility | Design choice |
 |---|---|---|
 | `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
 | `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
-| `src/agent/skills/medical_faq_skill.py` | FAQ matching and optional response generation | Gets the best FAQ from RAG, caches answers, and optionally calls Ollama |
+| `src/agent/skills/medical_faq_skill.py` | Request classification, FAQ matching, and optional answer generation | Classifies with Ollama, routes safety/specialty labels to fixed responses, and searches RAG for FAQ requests |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
 | `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
 | `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, and retrieval | Retrieval-only service; the FAQ skill owns prompt and LLM logic |
@@ -66,11 +68,15 @@ records using Chroma cosine distance and returns the best-matching stored
 answer, with a `0.75` maximum distance threshold. Unmatched questions receive
 a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 
-The clinic-information skill retrieves the closest FAQ record and returns that
-curated answer directly by default. This avoids Ollama latency and prevents
-unsupported rewrites. Chroma's embedding model is downloaded on first use, so
-initial indexing needs internet access. Set `ENABLE_FAQ_LLM=true` to optionally
-rewrite accepted FAQ matches through Ollama. Ollama uses the local HTTP API
+Every clinic-information request is first classified by the local Ollama model
+as a clinic FAQ, specialty-navigation request, safety-related request, or other
+request. Safety and specialty labels are mapped to fixed responses; FAQ labels
+continue to Chroma retrieval. Ollama must therefore be available for clinic
+information even when FAQ answer rewriting is disabled. A classification
+failure returns a safe fallback without running retrieval. The curated FAQ
+answer is returned directly by default; set `ENABLE_FAQ_LLM=true` to optionally
+rewrite a retrieved answer. Chroma's embedding model is downloaded on first
+use, so initial indexing needs internet access. Ollama uses its local HTTP API
 (default model `llama3.2:1b`) and requires an `OLLAMA_BASE_URL` reachable from
 the app environment.
 
