@@ -1,8 +1,9 @@
 # Clinic Appointment Assistant
 
 A task-oriented assistant for clinic information and appointment requests. Its
-RAG pipeline indexes text-based PDFs and a curated FAQ JSON file into Chroma,
-then uses a local Ollama LLM to answer with citations. The included directory
+A RAG pipeline indexes text-based PDFs and a curated FAQ JSON file into Chroma.
+The FAQ skill matches the user question, then uses a local Ollama LLM to produce
+a readable grounded response. The included directory
 and schedule are for demonstration; the application does not contact a clinic
 or provide medical advice.
 
@@ -37,17 +38,18 @@ Streamlit UI (src/main.py)
                                   3. Chroma embeddings (all-MiniLM-L6-v2 ONNX)
                                   4. persistent Chroma vectors + citations
                                   5. top-k retrieval
-                                  6. local Ollama response generation
+                                  6. matched FAQ passed to the FAQ skill
+                                     for local Ollama response generation
 ```
 
 | Component | Responsibility | Design choice |
 |---|---|---|
 | `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
 | `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
-| `src/agent/skills/medical_faq_skill.py` | FAQ skill adapter | Cosine-matches questions against FAQ JSON and returns the stored answer |
+| `src/agent/skills/medical_faq_skill.py` | FAQ matching and optional response generation | Gets the best FAQ from RAG, caches answers, and optionally calls Ollama |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
 | `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
-| `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, retrieval, and LLM answer generation | Cohesive implementation of the requested RAG pipeline |
+| `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, and retrieval | Retrieval-only service; the FAQ skill owns prompt and LLM logic |
 | `src/guardrails/guardrails.py` | Input size checks and medical-advice boundary | Keeps the assistant within informational/simulation scope |
 | `src/knowledgebase/medical_faq.json` | Curated demonstration clinic information | Small editable FAQ corpus |
 
@@ -64,11 +66,12 @@ records using Chroma cosine distance and returns the best-matching stored
 answer, with a `0.75` maximum distance threshold. Unmatched questions receive
 a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 
-The clinic-information skill returns the curated FAQ answer directly and does
-not require Ollama. Chroma's embedding model is downloaded on first use, so
-initial indexing needs internet access. The service retains an Ollama-backed
-answer-generation method for other RAG callers; it uses the local HTTP API
-(default model `llama3.2:3b`) and requires an `OLLAMA_BASE_URL` reachable from
+The clinic-information skill retrieves the closest FAQ record and returns that
+curated answer directly by default. This avoids Ollama latency and prevents
+unsupported rewrites. Chroma's embedding model is downloaded on first use, so
+initial indexing needs internet access. Set `ENABLE_FAQ_LLM=true` to optionally
+rewrite accepted FAQ matches through Ollama. Ollama uses the local HTTP API
+(default model `llama3.2:1b`) and requires an `OLLAMA_BASE_URL` reachable from
 the app environment.
 
 The appointment workflow remains deterministic and does not use RAG/LLM output to

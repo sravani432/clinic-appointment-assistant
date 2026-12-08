@@ -22,13 +22,14 @@ are required or stored by the application.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: cosine-matches clinic questions
-  against FAQ JSON and returns the selected stored answer.
+  against FAQ JSON, builds the system/user prompts, and calls Ollama to
+  generate a readable grounded answer.
 - `src/dialogue_manager.py`: multi-turn booking state, date-specific available
   slot display, and validation.
 - `src/nlp.py`: deterministic intent and entity extraction.
 - `src/database.py`: SQLite doctor/appointment repository.
 - `src/services/ragservice.py`: PDF/FAQ ingestion, chunking, Chroma embeddings,
-  retrieval, and local Ollama generation.
+  and retrieval. It does not build prompts or call Ollama.
 - `src/guardrails/guardrails.py`: input length checks and medical-advice
   boundaries.
 - `src/knowledgebase/medical_faq.json`: curated FAQ reference content.
@@ -61,7 +62,8 @@ credentials in the knowledge base.
 | `FAQ_JSON` | `src/knowledgebase/medical_faq.json` | Curated question/answer source |
 | `CHROMA_PATH` | `data/chroma` | Persistent local Chroma database |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama endpoint |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Model used for answer generation |
+| `OLLAMA_MODEL` | `llama3.2:1b` | Model used for answer generation |
+| `ENABLE_FAQ_LLM` | `false` | Rewrite matched FAQ answers through Ollama |
 
 For Docker, mount a persistent volume at `/app/data/chroma` and set
 `OLLAMA_BASE_URL` to the Ollama host reachable from the container (for example
@@ -74,10 +76,13 @@ does not pass user details to the LLM. Booking inserts are protected by a
 SQLite uniqueness constraint; if another request takes the slot before
 confirmation, the operation reports the collision rather than claiming success.
 RAG startup errors, missing documents, parse errors, and Ollama connection
-errors are surfaced to the user. If retrieved passages are available but Ollama
-cannot generate an answer, the assistant reports the error and displays the
-cited source excerpts. If retrieval returns no documents, the assistant does
-not generate an answer.
+errors are surfaced to the user. If FAQ retrieval has no match, the assistant
+does not call the LLM. If Ollama cannot generate an answer, the service reports
+the model connection or response error instead of silently inventing an answer.
+
+The RAG service is warmed during Streamlit application initialization and
+stored in the Streamlit resource cache. This makes the first FAQ request faster
+while subsequent reruns reuse the same Chroma collection.
 
 ## Validation and contribution evidence
 

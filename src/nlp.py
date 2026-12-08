@@ -16,6 +16,38 @@ _SPECIALIZATION_ALIASES = {
 }
 
 
+def extract_bare_patient_name(message):
+    """Return a safe title-cased name when the message contains only a name."""
+    if not isinstance(message, str):
+        return None
+
+    text = " ".join(message.strip().split())
+    if not text or len(text) > 50:
+        return None
+
+    words = text.split()
+    if not 1 <= len(words) <= 4:
+        return None
+
+    if not re.fullmatch(
+        r"[A-Za-z][A-Za-z'.-]*(?:\s+[A-Za-z][A-Za-z'.-]*){0,3}",
+        text,
+    ):
+        return None
+
+    lowered = text.lower()
+    if detect_intent(text) != "unknown" or lowered in {
+        "yes",
+        "no",
+        "confirm",
+        "today",
+        "tomorrow",
+    }:
+        return None
+
+    return text.title()
+
+
 def detect_intent(message):
     text = message.lower()
 

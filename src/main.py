@@ -1,9 +1,12 @@
 """Streamlit interface for the clinic appointment assistant."""
 
+import os
 import sys
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 
+import requests
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -16,20 +19,49 @@ from src.database import initialize_database
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state
 from src.guardrails.guardrails import (
     medical_advice_response,
+    safety_response,
     validate_user_message,
 )
 from src.services.ragservice import RAGService, RAGServiceError
 
 st.set_page_config(
-    page_title="Clinic Appointment Assistant",
+    page_title="Community Clinic | Patient Services",
     page_icon="🏥",
 )
 
 initialize_database()
 
+st.markdown(
+    """
+    <style>
+    [data-testid="stAppViewContainer"] {
+        background: #f5f8fc;
+    }
+    [data-testid="stHeader"] {
+        background: rgba(245, 248, 252, 0.95);
+    }
+    [data-testid="stChatMessage"] {
+        border: 1px solid #e7edf5;
+        border-radius: 14px;
+        background: #ffffff;
+        box-shadow: 0 2px 8px rgba(32, 74, 117, 0.04);
+        padding: 12px 16px;
+    }
+    [data-testid="stChatInput"] {
+        border-radius: 14px;
+    }
+    .block-container {
+        max-width: 980px;
+        padding-top: 2rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 # Bump this when the cached RAG service API changes.
-RAG_SERVICE_CACHE_VERSION = "faq-cosine-no-citation-v2"
+RAG_SERVICE_CACHE_VERSION = "faq-skill-llm-v4"
 
 
 @st.cache_resource
@@ -37,16 +69,77 @@ def get_rag_service(cache_version):
     return RAGService()
 
 
+def initialize_rag_service():
+    """Warm the cached RAG service once during application startup."""
+    try:
+        get_rag_service(RAG_SERVICE_CACHE_VERSION)
+        st.session_state.rag_service_error = None
+    except RAGServiceError as exc:
+        st.session_state.rag_service_error = str(exc)
+
+
+def warm_ollama_model():
+    """Load a configured Ollama model asynchronously and keep it resident."""
+    enable_llm = os.getenv("ENABLE_FAQ_LLM", "false").strip().lower()
+    if enable_llm not in {"1", "true", "yes", "on"}:
+        return
+
+    ollama_url = os.getenv(
+        "OLLAMA_BASE_URL",
+        "http://localhost:11434",
+    ).rstrip("/")
+    ollama_model = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
+    keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "10m")
+
+    try:
+        requests.post(
+            f"{ollama_url}/api/chat",
+            json={
+                "model": ollama_model,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Reply briefly with OK.",
+                    }
+                ],
+                "stream": False,
+                "keep_alive": keep_alive,
+                "options": {
+                    "temperature": 0.0,
+                    "num_predict": 1,
+                },
+            },
+            timeout=30,
+        )
+    except requests.RequestException:
+        pass
+
+
 def clinic_information_answer(question):
+    if st.session_state.get("rag_service_error"):
+        st.error(st.session_state.rag_service_error)
+        return (
+            "Clinic information is temporarily unavailable. "
+            "Please try again shortly."
+        )
     try:
         rag_service = get_rag_service(RAG_SERVICE_CACHE_VERSION)
         return MedicalFAQSkill(rag_service).handle(question)
     except RAGServiceError as exc:
         st.error(str(exc))
         return (
-            "The clinic information service is unavailable right now. "
-            "No answer was generated; please try again later."
+            "Clinic information is temporarily unavailable. "
+            "Please try again shortly."
         )
+
+
+with st.spinner("Loading clinic services..."):
+    initialize_rag_service()
+    threading.Thread(
+        target=warm_ollama_model,
+        daemon=True,
+        name="warm-ollama-model",
+    ).start()
 
 
 def submit_chat_message(message, display_message=None):
@@ -57,6 +150,8 @@ def submit_chat_message(message, display_message=None):
     response = validate_user_message(message)
     if response is None:
         response = medical_advice_response(message)
+    if response is None:
+        response = safety_response(message)
     if response is None:
         if st.session_state.chat_mode == "clinic_information":
             response = clinic_information_answer(message)
@@ -89,22 +184,20 @@ if "chat_mode" not in st.session_state:
         st.session_state.chat_mode = "booking"
     elif any(
         message["role"] == "user"
-        and message["content"] == "2. clinic information"
+        and message["content"] == "Clinic information"
         for message in st.session_state.messages
     ):
         st.session_state.chat_mode = "clinic_information"
     else:
         st.session_state.chat_mode = "menu"
 
-st.title("🏥 Clinic Appointment Assistant")
+st.title("Community Clinic")
 st.caption(
-    "Your guide to clinic services, specialists, and appointment requests."
+    "Patient Services | Appointments and Clinic Information"
 )
 st.info(
-    "Demo environment: directory details are examples and appointment "
-    "requests are simulated; nothing is sent to a clinic. This assistant "
-    "does not provide medical advice. Please do not enter personal health "
-    "information."
+    "**For your safety:** Please use this assistant for clinic information "
+    "and appointment planning only. Do not share personal health information or request medical advice."
 )
 
 for msg in st.session_state.messages:
@@ -118,12 +211,12 @@ if (
     booking_column, information_column = st.columns(2)
     with booking_column:
         start_booking = st.button(
-            "1. Book an appointment",
+            "Book an appointment",
             use_container_width=True,
         )
     with information_column:
         show_clinic_information = st.button(
-            "2. clinic information",
+            "Clinic information",
             use_container_width=True,
         )
 
@@ -131,7 +224,7 @@ if (
         st.session_state.chat_mode = "booking"
         submit_chat_message(
             "Book an appointment",
-            display_message="1. Book an appointment",
+            display_message="Book an appointment",
         )
         st.rerun()
 
@@ -139,13 +232,13 @@ if (
         st.session_state.chat_mode = "clinic_information"
         st.session_state.messages.append({
             "role": "user",
-            "content": "2. clinic information",
+            "content": "Clinic information",
         })
         st.session_state.messages.append({
             "role": "assistant",
             "content": (
-                "I am here to help you on clinic information. "
-                "What would you like to know?"
+                "I can help with clinic hours, location, specialties, "
+                "and appointment guidance. What would you like to know?"
             ),
         })
         st.rerun()
@@ -168,7 +261,7 @@ if (
 ):
     with st.form("appointment-date-form"):
         selected_date = st.date_input(
-            "Choose an appointment date",
+            "Preferred appointment date",
             value=date.today() + timedelta(days=1),
             min_value=date.today(),
         )

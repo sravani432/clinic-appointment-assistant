@@ -11,9 +11,8 @@ class MedicalAppointmentSkill:
         intent = detect_intent(message)
         if intent == "reschedule":
             return (
-                "I can help with a new appointment request or cancel a "
-                "pending one, but changing an existing appointment is not "
-                "available in this demo yet."
+                "I can help you request a new appointment . Please enter your preferred date and time for a new appointment."
+                
             )
 
         if (

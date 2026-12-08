@@ -1,50 +1,46 @@
 [
   {
     "question": "What are the clinic opening hours?",
-    "answer": " Community Clinic is open Monday to Friday from 8:00 AM to 5:00 PM, Saturday from 9:00 AM to 12:00 PM, and closed on Sunday."
+    "answer": "Community Clinic is open Monday to Friday from 8:00 AM to 5:00 PM, Saturday from 9:00 AM to 12:00 PM, and closed on Sunday."
   },
   {
     "question": "Where is the clinic and how can I call?",
-    "answer": " 100 Sample Street, Hyderabad City,  phone number as 555-0100. "
+    "answer": "Community Clinic is located at 100 Sample Street, Hyderabad City. The contact number is 555-0100."
   },
   {
     "question": "Which specialties and doctors are listed?",
-    "answer": " Dermatology with Dr. Ananya Sharma, Cardiology with Dr. Rahul Verma, General Medicine with Dr. Priya Reddy, Pediatrics with Dr. Kiran Kumar, and Orthopedics with Dr. Meera Rao."
+    "answer": "Our listed specialties are Dermatology with Dr. Ananya Sharma, Cardiology with Dr. Rahul Verma, General Medicine with Dr. Priya Reddy, Pediatrics with Dr. Kiran Kumar, and Orthopedics with Dr. Meera Rao."
   },
   {
     "question": "How do I schedule a clinic appointment?",
-    "answer": "To make an appointment request, provide your name, a listed specialty, a future date, and an available time. The assistant displays a summary and records the request in its demonstration schedule only after you confirm. It does not contact a clinic."
+    "answer": "To request an appointment, provide your name, choose a listed specialty, select a future date, and choose an available time. You can review and confirm the request before it is recorded in the demonstration schedule."
   },
   {
     "question": "Which appointment times can I request?",
-    "answer": "The demonstration schedule supports 10:00 AM, 11:00 AM, 02:00 PM, and 03:30 PM. Availability depends on existing requests for the selected provider and date."
+    "answer": "Available appointment times are 10:00 AM, 11:00 AM, 02:00 PM, and 03:30 PM."
   },
   {
     "question": "Can I cancel a pending simulated appointment?",
-    "answer": "Yes. Reply NO or CANCEL before confirmation to discard the pending request. This assistant does not contact a clinic or change a real appointment."
+    "answer": "Yes. Reply NO or CANCEL before confirmation to discard the pending request."
   },
   {
-    "question": "Does the assistant provide medical advice?",
-    "answer": "This assistant provides clinic information and appointment-request demonstrations only. It cannot diagnose conditions, recommend treatments, or replace advice from a qualified healthcare professional."
+    "question": "Can you provide me a medical advice?",
+    "answer": "I can help with clinic information and appointment-request demonstrations only. For medical advice or diagnosis, please book an appointment with doctor.For Further assistance, contact 555-0890-100."
   },
   {
     "question": "How do I use the appointment calendar?",
-    "answer": "Choose Book an appointment, provide your name, and select a listed specialty. When asked for a date, choose one in the calendar and submit it. The app then shows time slots available for the selected provider on that date. This is a demonstration schedule, not a live clinic calendar."
+    "answer": "Choose Book an appointment, provide your name, and select a specialty. When prompted, choose a preferred date in the calendar. The app will then show available times for the selected clinician."
   },
   {
     "question": "How do I choose an appointment time?",
-    "answer": "After selecting a date, choose one of the displayed available-time buttons. Review the appointment summary and reply YES to save the request in the demonstration schedule, or NO to cancel it before confirmation."
+    "answer": "After selecting a date, choose one of the displayed appointment times. Review the summary, then reply YES to confirm or NO to cancel the request."
   },
   {
     "question": "What happens after I confirm an appointment request?",
-    "answer": "The app saves the request in its local demonstration schedule and displays a reference ID. It does not send the request to a real clinic or reserve a real appointment."
-  },
-  {
-    "question": "Is the clinic information provided in real time?",
-    "answer": "No. The clinic-information option retrieves answers from the example PDF and curated FAQ included with this demonstration app. It is not connected to a live clinic system, so verify current hours, contact details, and availability with the clinic."
+    "answer": "Your confirmed appointment request receives a reference number. In a live clinic, you would use that reference to attend at the scheduled time."
   },
   {
     "question": "What should I do if no appointment times are available?",
-    "answer": "Choose another date in the calendar to see whether the demonstration schedule has available times for that provider. Availability shown by this app is not a real clinic schedule."
+    "answer": "Please choose another date to check the next available appointment times for the selected clinician."
   }
 ]
