@@ -31,7 +31,7 @@ are required or stored by the application.
 - `src/nlp.py`: deterministic intent and entity extraction.
 - `src/database.py`: SQLite doctor/appointment repository.
 - `src/services/ragservice.py`: PDF/FAQ ingestion, chunking, Chroma embeddings,
-  retrieval, and local Ollama generation.
+  and retrieval. It does not build prompts or call Ollama.
 - `src/guardrails/guardrails.py`: input length checks and medical-advice
   boundaries.
 - `src/knowledgebase/medical_faq.json`: curated FAQ reference content.

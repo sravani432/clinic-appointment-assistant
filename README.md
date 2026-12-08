@@ -51,7 +51,7 @@ Streamlit UI (src/main.py)
 | `src/agent/skills/medical_faq_skill.py` | Request classification, FAQ matching, and optional answer generation | Classifies with Ollama, routes safety/specialty labels to fixed responses, and searches RAG for FAQ requests |
 | `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
 | `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
-| `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, retrieval, and LLM answer generation | Cohesive implementation of the requested RAG pipeline |
+| `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, and retrieval | Retrieval-only service; the FAQ skill owns prompt and LLM logic |
 | `src/guardrails/guardrails.py` | Input size checks and medical-advice boundary | Keeps the assistant within informational/simulation scope |
 | `src/knowledgebase/medical_faq.json` | Curated demonstration clinic information | Small editable FAQ corpus |
 
