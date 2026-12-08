@@ -37,6 +37,60 @@ def get_rag_service(cache_version):
     return RAGService()
 
 
+def initialize_rag_service():
+    """Warm the cached RAG service once during application startup."""
+    try:
+        get_rag_service(RAG_SERVICE_CACHE_VERSION)
+        st.session_state.rag_service_error = None
+    except RAGServiceError as exc:
+        st.session_state.rag_service_error = str(exc)
+
+
+def warm_ollama_model():
+    """Load the classifier model asynchronously and keep it resident."""
+    ollama_url = os.getenv(
+        "OLLAMA_BASE_URL",
+        "http://localhost:11434",
+    ).rstrip("/")
+    ollama_model = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
+    keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "10m")
+
+    try:
+        requests.post(
+            f"{ollama_url}/api/chat",
+            json={
+                "model": ollama_model,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Reply briefly with OK.",
+                    }
+                ],
+                "stream": False,
+                "keep_alive": keep_alive,
+                "options": {
+                    "temperature": 0.0,
+                    "num_predict": 1,
+                },
+            },
+            timeout=30,
+        )
+    except requests.RequestException:
+        pass
+
+
+@st.cache_resource
+def start_ollama_warmup():
+    """Start the background model warm-up once per Streamlit process."""
+    thread = threading.Thread(
+        target=warm_ollama_model,
+        daemon=True,
+        name="warm-ollama-model",
+    )
+    thread.start()
+    return thread
+
+
 def clinic_information_answer(question):
     try:
         rag_service = get_rag_service(RAG_SERVICE_CACHE_VERSION)
@@ -49,6 +103,11 @@ def clinic_information_answer(question):
         )
 
 
+with st.spinner("Loading clinic services..."):
+    initialize_rag_service()
+    start_ollama_warmup()
+
+
 def submit_chat_message(message, display_message=None):
     st.session_state.messages.append({
         "role": "user",
@@ -57,6 +116,9 @@ def submit_chat_message(message, display_message=None):
     response = validate_user_message(message)
     if response is None:
         response = medical_advice_response(message)
+    if response is None:
+        if st.session_state.chat_mode != "clinic_information":
+            response = safety_response(message)
     if response is None:
         if st.session_state.chat_mode == "clinic_information":
             response = clinic_information_answer(message)

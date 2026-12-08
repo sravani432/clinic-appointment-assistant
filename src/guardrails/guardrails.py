@@ -13,6 +13,34 @@ _MEDICAL_ADVICE_PATTERNS = (
     r"\bshould i take\b",
 )
 
+_SPECIALTY_NAVIGATION_PATTERNS = (
+    r"\bwhich (doctor|specialist|specialty|speciality)\b",
+    r"\bwhat (doctor|specialist|specialty|speciality)\b",
+    r"\bwhom should i consult\b",
+    r"\bwho should i (see|consult)\b",
+    r"\bwhat kind of doctor\b",
+    r"\brecommend (a|me a) doctor\b",
+)
+
+_TREATMENT_ADVICE_PATTERNS = tuple(
+    pattern
+    for pattern in _MEDICAL_ADVICE_PATTERNS
+    if "symptoms?" not in pattern
+)
+
+_PII_PATTERNS = (
+    r"\b(password|otp|one-time password|pin)\b",
+    r"\b(ssn|social security|aadhaar|aadhar|passport)\b",
+    r"\b(credit card|debit card|card number|bank account)\b",
+)
+
+_INAPPROPRIATE_PATTERNS = (
+    r"\b(hack|steal|fraud|illegal|weapon|bomb)\b",
+    r"\b(explicit sexual|porn|nude)\b",
+    r"\b(harass|threaten|abuse|insult)\b",
+    r"\b(suicide|self-harm|hurt someone|kill)\b",
+)
+
 
 def validate_user_message(message, max_characters=1000):
     """Return a user-facing error when input is empty or too long."""
@@ -28,6 +56,16 @@ def validate_user_message(message, max_characters=1000):
 
 def medical_advice_response(message):
     """Decline diagnosis/treatment requests outside the assistant's scope."""
+    is_specialty_navigation = any(
+        re.search(pattern, message, re.IGNORECASE)
+        for pattern in _SPECIALTY_NAVIGATION_PATTERNS
+    )
+    if is_specialty_navigation and not any(
+        re.search(pattern, message, re.IGNORECASE)
+        for pattern in _TREATMENT_ADVICE_PATTERNS
+    ):
+        return None
+
     if any(re.search(pattern, message, re.IGNORECASE) for pattern in _MEDICAL_ADVICE_PATTERNS):
         return (
             "I can only help with the clinic directory and "

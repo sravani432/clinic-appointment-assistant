@@ -22,7 +22,10 @@ are required or stored by the application.
 - `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
   the turn-based booking dialogue manager.
 - `src/agent/skills/medical_faq_skill.py`: cosine-matches clinic questions
-  against FAQ JSON and returns the selected stored answer.
+  against FAQ JSON. Every clinic-information request is first classified by
+  Ollama using the unified system prompt; predefined messages handle safety
+  and specialty labels, while FAQ labels continue to retrieval. FAQ answer
+  rewriting is optional and disabled by default.
 - `src/dialogue_manager.py`: multi-turn booking state, date-specific available
   slot display, and validation.
 - `src/nlp.py`: deterministic intent and entity extraction.
@@ -61,7 +64,8 @@ credentials in the knowledge base.
 | `FAQ_JSON` | `src/knowledgebase/medical_faq.json` | Curated question/answer source |
 | `CHROMA_PATH` | `data/chroma` | Persistent local Chroma database |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama endpoint |
-| `OLLAMA_MODEL` | `llama3.2:3b` | Model used for answer generation |
+| `OLLAMA_MODEL` | `llama3.2:1b` | Model used for request classification and optional FAQ rewriting |
+| `ENABLE_FAQ_LLM` | `false` | Rewrite matched FAQ answers through Ollama; classification still requires Ollama |
 
 For Docker, mount a persistent volume at `/app/data/chroma` and set
 `OLLAMA_BASE_URL` to the Ollama host reachable from the container (for example
@@ -73,20 +77,25 @@ The appointment skill owns one small state object per Streamlit session. It
 does not pass user details to the LLM. Booking inserts are protected by a
 SQLite uniqueness constraint; if another request takes the slot before
 confirmation, the operation reports the collision rather than claiming success.
-RAG startup errors, missing documents, parse errors, and Ollama connection
-errors are surfaced to the user. If retrieved passages are available but Ollama
-cannot generate an answer, the assistant reports the error and displays the
-cited source excerpts. If retrieval returns no documents, the assistant does
-not generate an answer.
+RAG startup errors, missing documents, and parse errors are surfaced to the
+user. Every clinic-information request requires Ollama intent classification.
+If classification fails, the assistant returns a safe fallback and does not
+run FAQ retrieval; if retrieval has no match, it returns the FAQ fallback.
+When optional FAQ rewriting fails, the retrieved curated answer is returned.
+
+The RAG service is warmed during Streamlit application initialization and
+stored in the Streamlit resource cache. The Ollama model warm-up also runs once
+per Streamlit process, while subsequent reruns reuse the cached Chroma
+collection.
 
 ## Validation and contribution evidence
 
 Tests use temporary SQLite databases and stubbed Chroma query results. They cover
 booking, multi-turn context, corrections, invalid inputs, cancellations,
-chunking, PDF extraction, and citations without requiring Ollama. For an
-end-to-end RAG demonstration, start Ollama and ask a question grounded in the
-sample PDF; record answer latency, source citation correctness, model version,
-and hardware in the assignment report.
+chunking, PDF extraction, and citations without requiring a live Ollama server.
+For an end-to-end RAG demonstration, start Ollama and ask a question grounded in
+the sample corpus; record answer latency, source citation correctness, model
+version, and hardware in the assignment report.
 
 The team should assign substantive modules to all four members, keep commits
 attributable, and fill the contribution table and video timestamps in the
