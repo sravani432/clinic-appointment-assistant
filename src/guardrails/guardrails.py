@@ -73,3 +73,24 @@ def medical_advice_response(message):
             "contact a qualified healthcare professional for medical advice."
         )
     return None
+
+
+def safety_response(message):
+    """Decline requests involving sensitive information or harmful conduct."""
+    if any(
+        re.search(pattern, message, re.IGNORECASE)
+        for pattern in _PII_PATTERNS
+    ):
+        return (
+            "I can't help reveal or handle private personal information. "
+            "Please share only the minimum information needed for clinic help."
+        )
+    if any(
+        re.search(pattern, message, re.IGNORECASE)
+        for pattern in _INAPPROPRIATE_PATTERNS
+    ):
+        return (
+            "I can't assist with that request. I can help with clinic hours, "
+            "location, specialties, or appointment guidance."
+        )
+    return None

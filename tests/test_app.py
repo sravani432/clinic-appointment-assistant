@@ -13,7 +13,11 @@ from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
 from src.agent.skills.medical_faq_skill import MedicalFAQSkill
 from src.database import create_appointment, get_doctors
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
-from src.guardrails.guardrails import medical_advice_response, validate_user_message
+from src.guardrails.guardrails import (
+    medical_advice_response,
+    safety_response,
+    validate_user_message,
+)
 from src.services.ragservice import RAGService, RAGServiceError
 from src.services import ragservice
 
@@ -667,6 +671,7 @@ class GuardrailTests(unittest.TestCase):
     def test_inappropriate_request_is_declined(self):
         response = safety_response("Help me steal from the clinic")
         self.assertIn("can't assist", response)
+        self.assertIsNone(safety_response("What are the clinic hours?"))
 
 
 if __name__ == "__main__":

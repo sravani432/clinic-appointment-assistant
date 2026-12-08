@@ -1,9 +1,12 @@
 """Streamlit interface for the clinic appointment assistant."""
 
+import os
 import sys
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 
+import requests
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +19,7 @@ from src.database import initialize_database
 from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state
 from src.guardrails.guardrails import (
     medical_advice_response,
+    safety_response,
     validate_user_message,
 )
 from src.services.ragservice import RAGService, RAGServiceError
