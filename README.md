@@ -26,7 +26,7 @@ or provide medical advice.
 ## Architecture
 
 ```text
-Streamlit UI (src/main.py)
+Streamlit UI (src/main.py compatibility entrypoint)
        |
        +--> guardrails --> medical_appointment_skill
        |                         | dialogue manager + intent extraction
@@ -44,19 +44,20 @@ Streamlit UI (src/main.py)
 
 | Component | Responsibility | Design choice |
 |---|---|---|
-| `src/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
-| `src/agent/skills/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
-| `src/agent/skills/medical_faq_skill.py` | FAQ matching and optional response generation | Gets the best FAQ from RAG, caches answers, and optionally calls Ollama |
-| `src/dialogue_manager.py`, `src/nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
-| `src/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
-| `src/services/ragservice.py` | PDF/JSON ingestion, chunking, embedding, and retrieval | Retrieval-only service; the FAQ skill owns prompt and LLM logic |
-| `src/guardrails/guardrails.py` | Input size checks and medical-advice boundary | Keeps the assistant within informational/simulation scope |
-| `src/knowledgebase/medical_faq.json` | Curated demonstration clinic information | Small editable FAQ corpus |
+| `src/module_1_ui_safety/main.py` | Welcome choices, Streamlit UI, guardrail checks, and skill routing | Local demonstration interface |
+| `src/module_1_ui_safety/guardrails.py` | Input size checks and medical-advice boundary | Keeps the assistant within informational/simulation scope |
+| `src/module_2_appointment/medical_appointment_skill.py` | Doctor lookup and appointment conversation | Deterministic state machine; no LLM decides slot outcomes |
+| `src/module_2_appointment/dialogue_manager.py`, `nlp.py` | Booking state and rule-based intent/entity extraction | Inspectable for the narrow scheduling workflow |
+| `src/module_2_appointment/database.py` | Example provider directory and unique appointment slots | SQLite for a repeatable demonstration |
+| `src/module_3_knowledge_rag/medical_faq_skill.py` | FAQ matching and optional response generation | Gets the best FAQ from RAG, caches answers, and optionally calls Ollama |
+| `src/module_3_knowledge_rag/ragservice.py` | PDF/JSON ingestion, chunking, embedding, and retrieval | Retrieval-only service; the FAQ skill owns prompt and LLM logic |
+| `src/module_3_knowledge_rag/knowledgebase/medical_faq.json` | Curated demonstration clinic information | Small editable FAQ corpus |
 
 ### RAG and model configuration
 
 The service extracts text page-by-page from PDFs under `data/knowledge/` and
-loads question/answer records from `src/knowledgebase/medical_faq.json`.
+loads question/answer records from
+`src/module_3_knowledge_rag/knowledgebase/medical_faq.json`.
 Documents are split into 180-word chunks with 30 words of overlap by default.
 Chroma's `DefaultEmbeddingFunction` uses the local `all-MiniLM-L6-v2` ONNX
 embedding model; vectors and metadata are persisted under `data/chroma/`.
@@ -172,17 +173,21 @@ video, or measured evaluation table.
 ```text
 src/
   main.py
-  agent/skills/
-    medical_faq_skill.py
+  module_1_ui_safety/
+    main.py
+    guardrails.py
+  module_2_appointment/
+    database.py
+    dialogue_manager.py
+    nlp.py
     medical_appointment_skill.py
-  services/ragservice.py
-  knowledgebase/medical_faq.json
-  guardrails/guardrails.py
-  database.py
-  dialogue_manager.py
-  nlp.py
+  module_3_knowledge_rag/
+    ragservice.py
+    medical_faq_skill.py
+    knowledgebase/medical_faq.json
 data/knowledge/                 # included guide and approved clinic PDFs
 tests/
+  module_4_testing_deployment/test_app.py
 docs/DEVELOPER_GUIDE.md
 .github/workflows/ci.yml
 Dockerfile

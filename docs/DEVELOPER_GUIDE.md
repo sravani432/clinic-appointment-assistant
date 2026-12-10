@@ -16,30 +16,33 @@ are required or stored by the application.
 
 ## Source layout
 
-- `src/main.py`: Streamlit welcome choices, clickable booking options, date
-  picker, UI, and skill routing. Selecting clinic information hides the menu,
-  prompts for a question, and routes follow-up questions to the FAQ search.
-- `src/agent/skills/medical_appointment_skill.py`: stateless skill adapter over
-  the turn-based booking dialogue manager.
-- `src/agent/skills/medical_faq_skill.py`: cosine-matches clinic questions
-  against FAQ JSON, builds the system/user prompts, and calls Ollama to
-  generate a readable grounded answer.
-- `src/dialogue_manager.py`: multi-turn booking state, date-specific available
-  slot display, and validation.
-- `src/nlp.py`: deterministic intent and entity extraction.
-- `src/database.py`: SQLite doctor/appointment repository.
-- `src/services/ragservice.py`: PDF/FAQ ingestion, chunking, Chroma embeddings,
-  and retrieval. It does not build prompts or call Ollama.
-- `src/guardrails/guardrails.py`: input length checks and medical-advice
-  boundaries.
-- `src/knowledgebase/medical_faq.json`: curated FAQ reference content.
+- `src/main.py`: compatibility entrypoint that executes the Module 1 Streamlit
+  application.
+- `src/module_1_ui_safety/main.py`: Streamlit welcome choices, clickable
+  booking options, date picker, UI, and skill routing.
+- `src/module_1_ui_safety/guardrails.py`: input length checks and
+  medical-advice boundaries.
+- `src/module_2_appointment/medical_appointment_skill.py`: stateless skill
+  adapter over the turn-based booking dialogue manager.
+- `src/module_2_appointment/dialogue_manager.py`: multi-turn booking state,
+  date-specific available slot display, and validation.
+- `src/module_2_appointment/nlp.py`: deterministic intent and entity extraction.
+- `src/module_2_appointment/database.py`: SQLite doctor/appointment repository.
+- `src/module_3_knowledge_rag/ragservice.py`: PDF/FAQ ingestion, chunking,
+  Chroma embeddings, and retrieval. It does not build prompts or call Ollama.
+- `src/module_3_knowledge_rag/medical_faq_skill.py`: cosine-matches clinic
+  questions against FAQ JSON, builds prompts, and calls Ollama when enabled.
+- `src/module_3_knowledge_rag/knowledgebase/medical_faq.json`: curated FAQ
+  reference content.
+- `tests/module_4_testing_deployment/test_app.py`: Module 4 functional tests,
+  while the root Dockerfile and CI workflow provide deployment validation.
 - `data/knowledge/`: authorized text-based PDF sources; includes an example
   guide for the assignment demo.
 
 ## Add or update knowledge
 
 Place verified, authorized text-based PDF references in `data/knowledge/`. Update
-`src/knowledgebase/medical_faq.json` with a JSON array of objects containing
+`src/module_3_knowledge_rag/knowledgebase/medical_faq.json` with a JSON array of objects containing
 non-empty `question` and `answer` strings. Restart the app (or clear its
 Streamlit resource cache) to re-ingest documents. Chunk and source identifiers
 are deterministic, and the service removes stale chunks from the local
@@ -59,7 +62,7 @@ credentials in the knowledge base.
 | Variable | Default | Purpose |
 |---|---|---|
 | `PDF_DIR` | `data/knowledge` | Directory recursively scanned for PDFs |
-| `FAQ_JSON` | `src/knowledgebase/medical_faq.json` | Curated question/answer source |
+| `FAQ_JSON` | `src/module_3_knowledge_rag/knowledgebase/medical_faq.json` | Curated question/answer source |
 | `CHROMA_PATH` | `data/chroma` | Persistent local Chroma database |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama endpoint |
 | `OLLAMA_MODEL` | `llama3.2:1b` | Model used for answer generation |

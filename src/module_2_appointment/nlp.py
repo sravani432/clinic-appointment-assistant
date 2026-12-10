@@ -49,7 +49,7 @@ def extract_bare_patient_name(message):
 
 
 def detect_intent(message):
-    text = message.lower()
+    text = " ".join(message.lower().split())
 
     if any(word in text for word in
            ["book", "appointment", "schedule"]):
@@ -66,6 +66,12 @@ def detect_intent(message):
     if any(word in text for word in
            ["reschedule", "change appointment"]):
         return "reschedule"
+
+    if re.fullmatch(
+        r"(?:thank(?:\s+you)?|thanks|bye|goodbye)(?:[!.,?])?",
+        text,
+    ):
+        return "farewell"
 
     if re.fullmatch(
         r"(?:hi|hello|hey)(?:\s+there)?|good\s+(?:morning|afternoon|evening)",

@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[1] / "data" / "clinic.db"
+DB_PATH = Path(__file__).resolve().parents[2] / "data" / "clinic.db"
 
 DOCTORS = [
     ("Dr. Ananya Sharma", "Dermatology"),

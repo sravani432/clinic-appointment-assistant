@@ -41,7 +41,12 @@ class RAGService:
             "PDF_DIR", ROOT / "data" / "knowledge"
         )).resolve()
         self.faq_json_path = Path(os.getenv(
-            "FAQ_JSON", ROOT / "src" / "knowledgebase" / "medical_faq.json"
+            "FAQ_JSON",
+            ROOT
+            / "src"
+            / "module_3_knowledge_rag"
+            / "knowledgebase"
+            / "medical_faq.json",
         )).resolve()
         self.chroma_path = Path(chroma_path or os.getenv(
             "CHROMA_PATH", ROOT / "data" / "chroma"

@@ -2,13 +2,13 @@
 
 from datetime import date
 
-from src.database import (
+from src.module_2_appointment.database import (
     TIME_SLOTS,
     create_appointment,
     get_available_slots,
     get_doctors,
 )
-from src.nlp import (
+from src.module_2_appointment.nlp import (
     SPECIALIZATIONS,
     detect_intent,
     extract_bare_patient_name,
@@ -24,6 +24,10 @@ _SPECIALIZATION_QUESTION = (
 WELCOME_MESSAGE = (
     "Hello and welcome to Community Clinic. "
     "I can help you request an appointment or find clinic information."
+)
+FAREWELL_MESSAGE = (
+    "Thank you for choosing Community Clinic. "
+    "We hope you found our assistance helpful."
 )
 _QUESTIONS = {
     "patient_name": "What name should we use for this appointment?",
@@ -130,6 +134,12 @@ def respond(message, state):
         status == "confirm" and lowered in {"no", "nope"}
     ):
         return _cancel(state)
+
+    if intent == "greeting":
+        return WELCOME_MESSAGE
+
+    if intent == "farewell":
+        return FAREWELL_MESSAGE
 
     if status == "confirm":
         if lowered in {"yes", "confirm", "yes please"}:

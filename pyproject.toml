@@ -18,4 +18,4 @@ where = ["."]
 include = ["src*"]
 
 [tool.setuptools.package-data]
-"src.knowledgebase" = ["*.json"]
+"src.module_3_knowledge_rag.knowledgebase" = ["*.json"]

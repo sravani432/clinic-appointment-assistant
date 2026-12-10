@@ -9,18 +9,25 @@ from unittest.mock import Mock
 import fitz
 import requests
 
-from src import database
-from src.agent.skills.medical_appointment_skill import MedicalAppointmentSkill
-from src.agent.skills.medical_faq_skill import MedicalFAQSkill
-from src.database import create_appointment, get_doctors
-from src.dialogue_manager import WELCOME_MESSAGE, new_conversation_state, respond
-from src.guardrails.guardrails import (
+from src.module_2_appointment import database
+from src.module_2_appointment.medical_appointment_skill import (
+    MedicalAppointmentSkill,
+)
+from src.module_3_knowledge_rag.medical_faq_skill import MedicalFAQSkill
+from src.module_2_appointment.database import create_appointment, get_doctors
+from src.module_2_appointment.dialogue_manager import (
+    FAREWELL_MESSAGE,
+    WELCOME_MESSAGE,
+    new_conversation_state,
+    respond,
+)
+from src.module_1_ui_safety.guardrails import (
     medical_advice_response,
     safety_response,
     validate_user_message,
 )
-from src.services.ragservice import RAGService, RAGServiceError
-from src.services import ragservice
+from src.module_3_knowledge_rag.ragservice import RAGService, RAGServiceError
+from src.module_3_knowledge_rag import ragservice
 
 
 class DialogueManagerTests(unittest.TestCase):
@@ -216,6 +223,24 @@ class DialogueManagerTests(unittest.TestCase):
         skill = MedicalAppointmentSkill()
         self.assertEqual(WELCOME_MESSAGE, skill.handle("hi", self.state))
 
+    def test_uppercase_greeting_returns_welcome_message(self):
+        skill = MedicalAppointmentSkill()
+        self.assertEqual(
+            WELCOME_MESSAGE,
+            skill.handle_greeting("HI ", self.state),
+        )
+
+    def test_thank_you_and_bye_return_farewell_message(self):
+        skill = MedicalAppointmentSkill()
+        self.assertEqual(
+            FAREWELL_MESSAGE,
+            skill.handle_conversation_signal("thank you ", self.state),
+        )
+        self.assertEqual(
+            FAREWELL_MESSAGE,
+            skill.handle_conversation_signal("BYE!", self.state),
+        )
+
 
 class RAGServiceTests(unittest.TestCase):
     def test_chunking_has_configured_overlap(self):
@@ -352,8 +377,9 @@ class RAGServiceTests(unittest.TestCase):
 
     def test_curated_json_faq_becomes_citation_ready_documents(self):
         faq_path = (
-            Path(__file__).resolve().parents[1]
+            Path(__file__).resolve().parents[2]
             / "src"
+            / "module_3_knowledge_rag"
             / "knowledgebase"
             / "medical_faq.json"
         )

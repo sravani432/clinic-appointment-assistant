@@ -7,7 +7,7 @@ import threading
 import requests
 from dotenv import load_dotenv
 
-from src.services.ragservice import RAGServiceError
+from src.module_3_knowledge_rag.ragservice import RAGServiceError
 
 
 load_dotenv()
