@@ -1,5 +1,6 @@
 """Functional tests for dialogue management and PDF RAG behavior."""
 
+import os
 import tempfile
 import unittest
 from datetime import date, timedelta
@@ -218,6 +219,16 @@ class DialogueManagerTests(unittest.TestCase):
 
 
 class RAGServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.original_api_key = os.environ.get("OPENAI_API_KEY")
+        os.environ["OPENAI_API_KEY"] = "test-api-key"
+
+    def tearDown(self):
+        if self.original_api_key is None:
+            os.environ.pop("OPENAI_API_KEY", None)
+        else:
+            os.environ["OPENAI_API_KEY"] = self.original_api_key
+
     def test_chunking_has_configured_overlap(self):
         words = [f"word{i}" for i in range(10)]
         chunks = RAGService.chunk_text(
@@ -266,7 +277,7 @@ class RAGServiceTests(unittest.TestCase):
         self.assertIn("clinic-guide.pdf, page 1", answer)
         service.collection.query.assert_called_once()
 
-    def test_faq_skill_sends_retrieval_and_query_to_local_llm(self):
+    def test_faq_skill_sends_retrieval_and_query_to_openai(self):
         rag_service = Mock()
         rag_service.retrieve_faq.return_value = {
             "question": "What are the clinic opening hours?",
@@ -277,19 +288,23 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         classification_response = Mock()
         classification_response.json.return_value = {
-            "message": {"content": "FAQ"}
+            "choices": [{"message": {"content": "FAQ"}}]
         }
         answer_response = Mock()
         answer_response.json.return_value = {
-            "message": {"content": "The clinic opens at 8 AM [guide.pdf, page 1]."}
+            "choices": [{
+                "message": {
+                    "content": "The clinic opens at 8 AM [guide.pdf, page 1]."
+                }
+            }]
         }
         llm_client.post.side_effect = [classification_response, answer_response]
 
         skill = MedicalFAQSkill(
             rag_service,
             llm_client=llm_client,
-            ollama_url="http://localhost:11434",
-            ollama_model="llama3.2:3b",
+            api_base_url="https://api.example.test/v1",
+            model="gpt-4o-mini",
             enable_llm=True,
             direct_answer_max_distance=0.12,
         )
@@ -299,8 +314,12 @@ class RAGServiceTests(unittest.TestCase):
         self.assertEqual(2, llm_client.post.call_count)
         request = llm_client.post.call_args_list[1].kwargs
         self.assertEqual(
-            "http://localhost:11434/api/chat",
+            "https://api.example.test/v1/chat/completions",
             llm_client.post.call_args_list[1].args[0],
+        )
+        self.assertEqual(
+            "Bearer test-api-key",
+            request["headers"]["Authorization"],
         )
         self.assertIn(
             "The example clinic opens at 8 AM.",
@@ -310,8 +329,8 @@ class RAGServiceTests(unittest.TestCase):
             "Retrieved answer:",
             request["json"]["messages"][1]["content"],
         )
-        self.assertEqual("llama3.2:3b", request["json"]["model"])
-        self.assertEqual(80, request["json"]["options"]["num_predict"])
+        self.assertEqual("gpt-4o-mini", request["json"]["model"])
+        self.assertEqual(80, request["json"]["max_tokens"])
 
     def test_no_retrieval_does_not_generate_unsupported_answer(self):
         service = RAGService.__new__(RAGService)
@@ -333,7 +352,7 @@ class RAGServiceTests(unittest.TestCase):
         self.assertIn("open from 8 AM to 5 PM", answer)
         self.assertIn("[medical_faq.json, FAQ 1]", answer)
 
-    def test_source_answer_does_not_require_ollama_generation(self):
+    def test_source_answer_does_not_require_openai_generation(self):
         service = RAGService.__new__(RAGService)
         service.retrieve = Mock(return_value=[{
             "text": "The example clinic is open from 8 AM to 5 PM.",
@@ -428,11 +447,18 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         classification_response = Mock()
         classification_response.json.return_value = {
-            "message": {"content": "FAQ"}
+            "choices": [{"message": {"content": "FAQ"}}]
         }
         answer_response = Mock()
         answer_response.json.return_value = {
-            "message": {"content": "Here is a readable answer [medical_faq.json, FAQ 4]."}
+            "choices": [{
+                "message": {
+                    "content": (
+                        "Here is a readable answer "
+                        "[medical_faq.json, FAQ 4]."
+                    )
+                }
+            }]
         }
         llm_client.post.side_effect = [classification_response, answer_response]
 
@@ -455,7 +481,9 @@ class RAGServiceTests(unittest.TestCase):
         rag_service = Mock()
         llm_client = Mock()
         response = Mock()
-        response.json.return_value = {"message": {"content": "PII_REQUEST"}}
+        response.json.return_value = {
+            "choices": [{"message": {"content": "PII_REQUEST"}}]
+        }
         llm_client.post.return_value = response
 
         answer = MedicalFAQSkill(
@@ -473,7 +501,9 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         response = Mock()
         response.json.return_value = {
-            "message": {"content": "INAPPROPRIATE_REQUEST"}
+            "choices": [{
+                "message": {"content": "INAPPROPRIATE_REQUEST"}
+            }]
         }
         llm_client.post.return_value = response
 
@@ -492,7 +522,7 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         response = Mock()
         response.json.return_value = {
-            "message": {"content": "GENERAL_MEDICINE."}
+            "choices": [{"message": {"content": "GENERAL_MEDICINE."}}]
         }
         llm_client.post.return_value = response
 
@@ -507,16 +537,17 @@ class RAGServiceTests(unittest.TestCase):
         self.assertIn("General Medicine", answer)
         self.assertIn("not a diagnosis", answer)
         rag_service.retrieve_faq.assert_not_called()
-        self.assertEqual(12, llm_client.post.call_args.kwargs["json"]["options"]["num_predict"])
+        self.assertEqual(
+            32,
+            llm_client.post.call_args.kwargs["json"]["max_tokens"],
+        )
 
     def test_classification_prompt_contains_rules_and_intent_examples(self):
         rag_service = Mock()
         llm_client = Mock()
         response = Mock()
         response.json.return_value = {
-            "message": {
-                "content": "GENERAL_MEDICINE"
-            }
+            "choices": [{"message": {"content": "GENERAL_MEDICINE"}}]
         }
         llm_client.post.return_value = response
 
@@ -560,7 +591,7 @@ class RAGServiceTests(unittest.TestCase):
                 response = Mock()
                 label = specialty.upper().replace(" ", "_")
                 response.json.return_value = {
-                    "message": {"content": label}
+                    "choices": [{"message": {"content": label}}]
                 }
                 llm_client.post.return_value = response
                 skill = MedicalFAQSkill(
@@ -577,7 +608,7 @@ class RAGServiceTests(unittest.TestCase):
                 )
                 rag_service.retrieve_faq.assert_not_called()
 
-    def test_medical_faq_skill_falls_back_when_ollama_is_unavailable(self):
+    def test_medical_faq_skill_falls_back_when_openai_is_unavailable(self):
         rag_service = Mock()
         rag_service.retrieve_faq.return_value = {
             "question": "What are the clinic opening hours?",
@@ -588,7 +619,7 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         classification_response = Mock()
         classification_response.json.return_value = {
-            "message": {"content": "FAQ"}
+            "choices": [{"message": {"content": "FAQ"}}]
         }
         llm_client.post.side_effect = [
             classification_response,
@@ -604,7 +635,7 @@ class RAGServiceTests(unittest.TestCase):
         self.assertIn("Monday to Friday", answer)
         self.assertEqual("The clinic is open Monday to Friday.", answer)
 
-    def test_medical_faq_skill_returns_near_exact_match_without_ollama(self):
+    def test_medical_faq_skill_returns_near_exact_match_without_rewriting(self):
         rag_service = Mock()
         rag_service.retrieve_faq.return_value = {
             "question": "What are the clinic opening hours?",
@@ -615,7 +646,7 @@ class RAGServiceTests(unittest.TestCase):
         llm_client = Mock()
         classification_response = Mock()
         classification_response.json.return_value = {
-            "message": {"content": "FAQ"}
+            "choices": [{"message": {"content": "FAQ"}}]
         }
         llm_client.post.return_value = classification_response
 
@@ -644,6 +675,124 @@ class RAGServiceTests(unittest.TestCase):
             answer,
         )
         rag_service.retrieve_faq.assert_not_called()
+
+    def test_local_compatible_endpoint_does_not_require_api_key(self):
+        rag_service = Mock()
+        rag_service.retrieve_faq.return_value = {
+            "question": "What are the clinic hours?",
+            "answer": "The clinic is open Monday to Friday.",
+            "citation": "medical_faq.json, FAQ 1",
+            "distance": 0.18,
+        }
+        llm_client = Mock()
+        classification_response = Mock()
+        classification_response.json.return_value = {
+            "choices": [{"message": {"content": "FAQ"}}]
+        }
+        llm_client.post.return_value = classification_response
+        skill = MedicalFAQSkill(
+            rag_service,
+            llm_client=llm_client,
+            api_key="",
+            api_base_url="http://localhost:11434/v1",
+            model="qwen2.5:3b",
+        )
+
+        answer = skill.handle("What are the clinic hours?")
+
+        self.assertEqual("The clinic is open Monday to Friday.", answer)
+        request = llm_client.post.call_args.kwargs
+        self.assertEqual(
+            "http://localhost:11434/v1/chat/completions",
+            llm_client.post.call_args.args[0],
+        )
+        self.assertEqual({}, request["headers"])
+        self.assertEqual("qwen2.5:3b", request["json"]["model"])
+        rag_service.retrieve_faq.assert_called_once()
+
+    def test_groq_classifier_disables_reasoning_and_reserves_label_tokens(self):
+        response = Mock()
+        response.json.return_value = {
+            "choices": [{
+                "message": {"content": "FAQ"},
+                "finish_reason": "stop",
+            }]
+        }
+        llm_client = Mock()
+        llm_client.post.return_value = response
+        skill = MedicalFAQSkill(
+            Mock(),
+            llm_client=llm_client,
+            api_key="test-key",
+            api_base_url="https://api.groq.com/openai/v1",
+            model="openai/gpt-oss-20b",
+        )
+
+        self.assertEqual(
+            "FAQ",
+            skill._classify_request("What are the clinic hours?"),
+        )
+
+        payload = llm_client.post.call_args.kwargs["json"]
+        self.assertEqual(32, payload["max_tokens"])
+        self.assertFalse(payload["include_reasoning"])
+
+    def test_groq_requires_api_key_before_request(self):
+        llm_client = Mock()
+        skill = MedicalFAQSkill(
+            Mock(),
+            llm_client=llm_client,
+            api_key="",
+            api_base_url="https://api.groq.com/openai/v1",
+            model="openai/gpt-oss-20b",
+        )
+
+        with self.assertRaises(RAGServiceError) as context:
+            skill._generate_response([{"role": "user", "content": "test"}])
+
+        self.assertIn("Set OPENAI_API_KEY", str(context.exception))
+        llm_client.post.assert_not_called()
+
+    def test_empty_length_limited_response_explains_token_limit(self):
+        response = Mock()
+        response.json.return_value = {
+            "choices": [{
+                "message": {"content": ""},
+                "finish_reason": "length",
+            }]
+        }
+        llm_client = Mock()
+        llm_client.post.return_value = response
+        skill = MedicalFAQSkill(
+            Mock(),
+            llm_client=llm_client,
+            api_key="test-key",
+        )
+
+        with self.assertRaises(RAGServiceError) as context:
+            skill._generate_response([{"role": "user", "content": "test"}])
+
+        self.assertIn("reached its token limit", str(context.exception))
+
+    def test_provider_http_error_reports_status_without_exposing_key(self):
+        llm_client = Mock()
+        error_response = Mock()
+        error_response.status_code = 401
+        llm_client.post.return_value.raise_for_status.side_effect = (
+            requests.HTTPError(response=error_response)
+        )
+        skill = MedicalFAQSkill(
+            Mock(),
+            llm_client=llm_client,
+            api_key="test-key-not-for-use",
+        )
+
+        with self.assertRaises(RAGServiceError) as context:
+            skill._generate_response([{"role": "user", "content": "test"}])
+
+        self.assertIn("HTTP 401", str(context.exception))
+        self.assertIn("provider rejected the API key", str(context.exception))
+        self.assertNotIn("test-key-not-for-use", str(context.exception))
 
 
 class GuardrailTests(unittest.TestCase):

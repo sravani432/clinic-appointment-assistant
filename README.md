@@ -2,7 +2,7 @@
 
 A task-oriented assistant for clinic information and appointment requests. Its
 RAG pipeline indexes text-based PDFs and a curated FAQ JSON file into Chroma.
-The FAQ skill first uses a local Ollama model to classify clinic-information
+The FAQ skill uses a local Ollama model to classify clinic-information
 requests, then retrieves a matching FAQ for clinic questions. The included directory
 and schedule are for demonstration; the application does not contact a clinic
 or provide medical advice.
@@ -71,14 +71,16 @@ a prompt to ask about supported clinic topics rather than the whole FAQ corpus.
 Every clinic-information request is first classified by the local Ollama model
 as a clinic FAQ, specialty-navigation request, safety-related request, or other
 request. Safety and specialty labels are mapped to fixed responses; FAQ labels
-continue to Chroma retrieval. Ollama must therefore be available for clinic
-information even when FAQ answer rewriting is disabled. A classification
+continue to Chroma retrieval. Ollama must be running and the configured model
+must be available; no hosted API key or usage quota is needed. A classification
 failure returns a safe fallback without running retrieval. The curated FAQ
 answer is returned directly by default; set `ENABLE_FAQ_LLM=true` to optionally
 rewrite a retrieved answer. Chroma's embedding model is downloaded on first
-use, so initial indexing needs internet access. Ollama uses its local HTTP API
-(default model `llama3.2:1b`) and requires an `OLLAMA_BASE_URL` reachable from
-the app environment.
+use, so initial indexing needs internet access. Ollama serves its local
+OpenAI-compatible endpoint at `http://localhost:11434/v1`.
+This demo tells users not to enter personal health information. Use an
+organization-approved provider and privacy configuration before any real
+clinical deployment.
 
 The appointment workflow remains deterministic and does not use RAG/LLM output to
 choose doctors, validate slots, or create bookings. SQLite's unique constraint
@@ -95,9 +97,18 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-ollama pull llama3.2:3b
-ollama serve
 ```
+
+Install Ollama, then download the configured model:
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+Keep the Ollama service running in the background. The example configuration
+uses the local endpoint and requires no API key. If deploying to Streamlit
+Community Cloud, `localhost` refers to the cloud container, not your computer;
+configure a reachable, authorized hosted OpenAI-compatible endpoint instead.
 
 Terminal 2, from the project directory:
 
@@ -107,22 +118,23 @@ streamlit run src/main.py
 ```
 
 Configuration can be changed in `.env`: `PDF_DIR`, `CHROMA_PATH`,
-`FAQ_JSON`, `OLLAMA_BASE_URL`, and `OLLAMA_MODEL`. Add authorized, current
+`FAQ_JSON`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`. Add authorized, current
 clinic reference PDFs to `data/knowledge/`. The included guide and FAQ provide
 example content for this assignment; replace them with approved clinic
 materials before representing the system as an official service.
 Scanned/image-only PDFs require OCR before ingestion; this phase supports
 text-based PDFs.
 
-The local embedding model is downloaded on first use (internet access is
-required once). The LLM runs locally through Ollama; no hosted API key is used.
+The local embedding model and Ollama language model are downloaded separately
+(internet access is required for the initial downloads). Clinic-information
+classification and optional rewriting run locally without hosted API charges.
 The Chroma and SQLite data directories are local runtime state and are ignored
 by Git.
 
 ## Test
 
-Tests use temporary SQLite/vector-independent fixtures and do not require a
-running Ollama server:
+Tests use temporary SQLite/vector-independent fixtures and mocked model
+responses; they do not require Ollama or network access:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -153,7 +165,7 @@ Use at least these measures when running the scenario set:
   correct PDF page or FAQ record divided by answerable questions.
 - **Unsupported-answer rate:** questions with no matching source for which the
   assistant nevertheless provides clinic facts. Target zero in the test set.
-- **Latency:** measure retrieval and full local-LLM response separately over a
+- **Latency:** measure retrieval and full local-model response separately over a
   documented workload; repeat runs and report the model/hardware.
 
 Record actual outputs, screenshots, environment/library versions, hardware,

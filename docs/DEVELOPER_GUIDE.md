@@ -4,15 +4,17 @@
 
 1. Use Python 3.10+ and install `requirements.txt` in a virtual environment.
 2. Copy `.env.example` to `.env` and adjust paths/model settings as needed.
-3. Install Ollama, start its local server, and pull the configured model:
-   `ollama pull llama3.2:3b`.
-4. Run `streamlit run src/main.py`.
-5. Run checks with `python -m unittest discover -s tests -v`.
+3. Install Ollama and run `ollama pull qwen2.5:3b`.
+4. Keep `.env` local; hosted deployments need an authorized, reachable
+   OpenAI-compatible endpoint instead of the local Ollama URL.
+5. Run `streamlit run src/main.py`.
+6. Run checks with `python -m unittest discover -s tests -v`.
 
 The local embedding model is Chroma's all-MiniLM-L6-v2 ONNX default and is
 downloaded on first index creation. The first RAG request may therefore take
-longer and needs network access. The Ollama model is run locally. No credentials
-are required or stored by the application.
+longer and needs network access. Clinic-information classification uses the
+local Ollama service and does not require an API key. Do not send real patient
+or health information to the demo app.
 
 ## Source layout
 
@@ -63,13 +65,20 @@ credentials in the knowledge base.
 | `PDF_DIR` | `data/knowledge` | Directory recursively scanned for PDFs |
 | `FAQ_JSON` | `src/knowledgebase/medical_faq.json` | Curated question/answer source |
 | `CHROMA_PATH` | `data/chroma` | Persistent local Chroma database |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama endpoint |
-| `OLLAMA_MODEL` | `llama3.2:1b` | Model used for request classification and optional FAQ rewriting |
-| `ENABLE_FAQ_LLM` | `false` | Rewrite matched FAQ answers through Ollama; classification still requires Ollama |
+| `OPENAI_API_KEY` | (empty for local Ollama) | Required for a hosted OpenAI-compatible endpoint |
+| `OPENAI_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible model endpoint |
+| `OPENAI_MODEL` | `qwen2.5:3b` | Model used for classification and optional FAQ rewriting |
+| `OPENAI_MAX_TOKENS` | `80` | Maximum output tokens |
+| `ENABLE_FAQ_LLM` | `false` | Rewrite matched FAQ answers through the model; classification still uses it |
 
-For Docker, mount a persistent volume at `/app/data/chroma` and set
-`OLLAMA_BASE_URL` to the Ollama host reachable from the container (for example
-`http://host.docker.internal:11434` on supported Docker Desktop installations).
+For Docker, mount a persistent volume at `/app/data/chroma` and configure an
+Ollama host reachable from the container. For Streamlit Community Cloud, use an
+authorized hosted OpenAI-compatible endpoint; the local Ollama URL is not
+reachable from the cloud container.
+For Groq, set `OPENAI_BASE_URL=https://api.groq.com/openai/v1`, put the Groq
+key in `OPENAI_API_KEY`, and choose a supported model ID from the Groq console.
+The client disables Groq reasoning output for classification to preserve room
+for the label.
 
 ## State and failure behavior
 
@@ -78,24 +87,24 @@ does not pass user details to the LLM. Booking inserts are protected by a
 SQLite uniqueness constraint; if another request takes the slot before
 confirmation, the operation reports the collision rather than claiming success.
 RAG startup errors, missing documents, and parse errors are surfaced to the
-user. Every clinic-information request requires Ollama intent classification.
+user. Every clinic-information request requires model intent classification.
 If classification fails, the assistant returns a safe fallback and does not
 run FAQ retrieval; if retrieval has no match, it returns the FAQ fallback.
 When optional FAQ rewriting fails, the retrieved curated answer is returned.
 
 The RAG service is warmed during Streamlit application initialization and
-stored in the Streamlit resource cache. The Ollama model warm-up also runs once
-per Streamlit process, while subsequent reruns reuse the cached Chroma
-collection.
+stored in the Streamlit resource cache. Subsequent reruns reuse the cached
+Chroma collection.
 
 ## Validation and contribution evidence
 
-Tests use temporary SQLite databases and stubbed Chroma query results. They cover
+Tests use temporary SQLite databases, stubbed Chroma query results, and mocked
+model responses. They cover
 booking, multi-turn context, corrections, invalid inputs, cancellations,
-chunking, PDF extraction, and citations without requiring a live Ollama server.
-For an end-to-end RAG demonstration, start Ollama and ask a question grounded in
-the sample corpus; record answer latency, source citation correctness, model
-version, and hardware in the assignment report.
+chunking, PDF extraction, and citations without requiring a running Ollama
+server or network connection. For an end-to-end RAG demonstration, run the
+configured model and ask a question grounded in the sample corpus; record
+answer latency, source citation correctness, and model version in the report.
 
 The team should assign substantive modules to all four members, keep commits
 attributable, and fill the contribution table and video timestamps in the

@@ -2,11 +2,9 @@
 
 import os
 import sys
-import threading
 from datetime import date, timedelta
 from pathlib import Path
 
-import requests
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +27,26 @@ st.set_page_config(
     page_icon="🏥",
 )
 
+
+def load_streamlit_secrets_into_environment():
+    """Make configured Streamlit secrets available to environment-based code."""
+    secret_names = (
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OPENAI_MODEL",
+        "OPENAI_MAX_TOKENS",
+        "ENABLE_FAQ_LLM",
+    )
+    try:
+        for name in secret_names:
+            value = st.secrets.get(name)
+            if value is not None:
+                os.environ[name] = str(value)
+    except FileNotFoundError:
+        return
+
+
+load_streamlit_secrets_into_environment()
 initialize_database()
 
 st.markdown(
@@ -78,51 +96,6 @@ def initialize_rag_service():
         st.session_state.rag_service_error = str(exc)
 
 
-def warm_ollama_model():
-    """Load the classifier model asynchronously and keep it resident."""
-    ollama_url = os.getenv(
-        "OLLAMA_BASE_URL",
-        "http://localhost:11434",
-    ).rstrip("/")
-    ollama_model = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
-    keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "10m")
-
-    try:
-        requests.post(
-            f"{ollama_url}/api/chat",
-            json={
-                "model": ollama_model,
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": "Reply briefly with OK.",
-                    }
-                ],
-                "stream": False,
-                "keep_alive": keep_alive,
-                "options": {
-                    "temperature": 0.0,
-                    "num_predict": 1,
-                },
-            },
-            timeout=30,
-        )
-    except requests.RequestException:
-        pass
-
-
-@st.cache_resource
-def start_ollama_warmup():
-    """Start the background model warm-up once per Streamlit process."""
-    thread = threading.Thread(
-        target=warm_ollama_model,
-        daemon=True,
-        name="warm-ollama-model",
-    )
-    thread.start()
-    return thread
-
-
 def clinic_information_answer(question):
     if st.session_state.get("rag_service_error"):
         st.error(st.session_state.rag_service_error)
@@ -143,7 +116,6 @@ def clinic_information_answer(question):
 
 with st.spinner("Loading clinic services..."):
     initialize_rag_service()
-    start_ollama_warmup()
 
 
 def submit_chat_message(message, display_message=None):

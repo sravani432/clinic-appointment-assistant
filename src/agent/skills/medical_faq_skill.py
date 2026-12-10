@@ -1,9 +1,11 @@
 """Clinic FAQ skill that combines RAG retrieval with LLM response generation."""
 
+import logging
 import os
 import re
 import threading
 import textwrap
+from urllib.parse import urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -17,6 +19,7 @@ load_dotenv()
 _FAQ_RESPONSE_CACHE = {}
 _FAQ_RESPONSE_CACHE_LOCK = threading.Lock()
 _FAQ_RESPONSE_CACHE_MAX_SIZE = 128
+_LOGGER = logging.getLogger(__name__)
 
 
 class MedicalFAQSkill:
@@ -177,23 +180,30 @@ class MedicalFAQSkill:
         self,
         rag_service,
         llm_client=None,
-        ollama_url=None,
-        ollama_model=None,
+        api_key=None,
+        api_base_url=None,
+        model=None,
         timeout=15,
         direct_answer_max_distance=None,
         enable_llm=None,
         max_output_tokens=None,
-        ollama_keep_alive=None,
     ):
         self.rag_service = rag_service
         self.llm_client = llm_client or requests
-        self.ollama_url = (
-            ollama_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-        ).rstrip("/")
-        self.ollama_model = ollama_model or os.getenv(
-            "OLLAMA_MODEL",
-            "llama3.2:1b",
+        configured_api_key = (
+            api_key
+            if api_key is not None
+            else os.getenv("OPENAI_API_KEY", "")
         )
+        self.api_key = str(configured_api_key).strip()
+        self.api_base_url = (
+            api_base_url
+            or os.getenv(
+                "OPENAI_BASE_URL",
+                "http://localhost:11434/v1",
+            )
+        ).rstrip("/")
+        self.model = model or os.getenv("OPENAI_MODEL", "qwen2.5:3b")
         self.timeout = timeout
         self.direct_answer_max_distance = (
             0.12
@@ -202,11 +212,7 @@ class MedicalFAQSkill:
         )
         self.max_output_tokens = int(
             max_output_tokens
-            or os.getenv("OLLAMA_MAX_TOKENS", "80")
-        )
-        self.ollama_keep_alive = (
-            ollama_keep_alive
-            or os.getenv("OLLAMA_KEEP_ALIVE", "10m")
+            or os.getenv("OPENAI_MAX_TOKENS", "80")
         )
         if enable_llm is None:
             enable_llm = os.getenv(
@@ -225,7 +231,8 @@ class MedicalFAQSkill:
 
         try:
             intent = self._classify_request(args["user_query"])
-        except RAGServiceError:
+        except RAGServiceError as exc:
+            _LOGGER.warning("Clinic intent classification failed: %s", exc)
             return self.CLASSIFICATION_FALLBACK
 
         fixed_response = self.CLASSIFICATION_RESPONSE_MESSAGES.get(intent)
@@ -281,7 +288,8 @@ class MedicalFAQSkill:
         messages = self._build_messages(args)
         try:
             answer = self._generate_response(messages)
-        except RAGServiceError:
+        except RAGServiceError as exc:
+            _LOGGER.warning("LLM FAQ answer rewrite failed: %s", exc)
             return matched_faq["answer"]
 
         with _FAQ_RESPONSE_CACHE_LOCK:
@@ -305,7 +313,7 @@ class MedicalFAQSkill:
     def _classify_request(self, question):
         classification = self._generate_response(
             self._build_classification_messages(question),
-            max_output_tokens=12,
+            max_output_tokens=32,
         )
         normalized_classification = re.sub(
             r"[\s-]+",
@@ -330,7 +338,8 @@ class MedicalFAQSkill:
         )
         if label is None:
             raise RAGServiceError(
-                "The local model returned an invalid request classification."
+                "The configured LLM provider returned an invalid request "
+                "classification."
             )
         return label
 
@@ -366,39 +375,99 @@ class MedicalFAQSkill:
         ]
 
     def _generate_response(self, messages, max_output_tokens=None):
+        is_groq = urlparse(self.api_base_url).hostname == "api.groq.com"
+        if is_groq and not self.api_key:
+            raise RAGServiceError(
+                "Groq API key is missing. Set OPENAI_API_KEY in your local "
+                ".env file or Streamlit Secrets."
+            )
+
+        headers = {}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0.1,
+            "max_tokens": (
+                max_output_tokens
+                if max_output_tokens is not None
+                else self.max_output_tokens
+            ),
+        }
+        if is_groq:
+            payload["include_reasoning"] = False
         try:
             response = self.llm_client.post(
-                f"{self.ollama_url}/api/chat",
-                json={
-                    "model": self.ollama_model,
-                    "messages": messages,
-                    "stream": False,
-                    "keep_alive": self.ollama_keep_alive,
-                    "options": {
-                        "temperature": 0.1,
-                        "num_predict": (
-                            max_output_tokens
-                            if max_output_tokens is not None
-                            else self.max_output_tokens
-                        ),
-                    },
-                },
+                f"{self.api_base_url}/chat/completions",
+                headers=headers,
+                json=payload,
                 timeout=self.timeout,
             )
             response.raise_for_status()
+        except requests.HTTPError as exc:
+            status_code = (
+                exc.response.status_code
+                if exc.response is not None
+                else None
+            )
+            if status_code == 401:
+                error = (
+                    "The configured LLM provider rejected the API key "
+                    "(HTTP 401). Verify its credentials."
+                )
+            elif status_code == 403:
+                error = (
+                    "The configured LLM provider denied this request "
+                    "(HTTP 403). Check permissions and model access."
+                )
+            elif status_code == 404:
+                error = (
+                    "The configured LLM provider could not find the model "
+                    "or endpoint (HTTP 404). Check OPENAI_MODEL and "
+                    "OPENAI_BASE_URL."
+                )
+            elif status_code == 429:
+                error = (
+                    "The configured LLM provider rejected the request due "
+                    "to a rate or quota limit (HTTP 429). Check that "
+                    "provider's usage limits."
+                )
+            else:
+                error = f"The configured LLM provider returned HTTP {status_code}."
+            raise RAGServiceError(error) from exc
         except requests.RequestException as exc:
             raise RAGServiceError(
-                "Could not reach the local Ollama service. Start Ollama and "
-                f"make sure model '{self.ollama_model}' is available."
+                "Could not connect to the configured LLM endpoint. Check "
+                "that the service is running and OPENAI_BASE_URL is correct."
             ) from exc
 
         try:
-            answer = response.json()["message"]["content"].strip()
-        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            choice = response.json()["choices"][0]
+            answer = choice["message"]["content"]
+            if not isinstance(answer, str):
+                raise TypeError("The response content is not text.")
+            answer = answer.strip()
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            IndexError,
+            AttributeError,
+        ) as exc:
             raise RAGServiceError(
-                "Ollama returned an unexpected response. Check the Ollama "
-                "model and server logs."
+                "The configured LLM provider returned an unexpected response. "
+                "Check the selected model and API response."
             ) from exc
         if not answer:
-            raise RAGServiceError("Ollama returned an empty answer.")
+            finish_reason = choice.get("finish_reason")
+            if finish_reason == "length":
+                raise RAGServiceError(
+                    "The configured LLM provider returned an empty answer "
+                    "because the completion reached its token limit."
+                )
+            raise RAGServiceError(
+                "The configured LLM provider returned an empty answer "
+                f"(finish reason: {finish_reason or 'unspecified'})."
+            )
         return answer
